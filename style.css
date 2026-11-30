@@ -349,6 +349,38 @@ footer a.ft-li svg{flex:none;border-radius:4px}
 .pub-row{grid-column:1/-1}
 #pubBas:not(:empty){padding:26px 0 30px}
 .pub-thumb{width:120px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+/* Alertes */
+.bell{position:relative;padding:0 12px}
+.bell .n{position:absolute;top:-6px;right:-6px;background:var(--accent);color:#fff;border-radius:10px;font-size:11px;font-weight:800;padding:1px 6px;line-height:16px}
+.nouveau{display:inline-block;background:var(--accent);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:2px 7px;margin-bottom:6px;letter-spacing:.04em}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:14px;background:var(--surface);cursor:pointer}
+.chips input{width:auto;margin:0}
+.conc{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.conc div{flex:1;min-width:0}.conc small{color:var(--muted)}
+/* Annuaire */
+.co-logo img{width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#fff}
+.co-filtres{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 8px}
+.co-filtres input,.co-filtres select{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);font:inherit;min-width:180px}
+.co-filtres input{flex:1}
+.co-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+/* Étapes */
+.etapes{list-style:none;margin:0;padding:0}
+.etapes li{position:relative;padding:0 0 18px 26px;border-left:2px solid var(--line);margin-left:6px}
+.etapes li:last-child{border-left-color:transparent}
+.etapes li:before{content:"";position:absolute;left:-7px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--accent)}
+.etapes .d{font-size:12.5px;color:var(--muted);font-weight:700}
+.etapes b{display:block;margin:2px 0}
+.etapes p{margin:4px 0 0;font-size:14px;white-space:pre-line}
+.etapes .ph{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.etapes .ph img{width:86px;height:64px;object-fit:cover;border-radius:6px;cursor:zoom-in}
+.barre{height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:4px 0 16px}
+.barre i{display:block;height:100%;background:var(--fini)}
+.et-adm{font-size:13.5px;border-bottom:1px solid var(--line);padding:8px 0;display:flex;gap:8px;align-items:flex-start}
+.et-adm div{flex:1}
+/* Marchés publics */
+.mp{border:2px solid var(--fini);background:var(--fini-soft)}
+.mp .lockrow a{font-weight:700}
 .pub-form .row{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 footer .copy{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.15);padding-top:16px;font-size:12.5px;color:#9fb2d4}
 @media (max-width:760px){footer .wrap{grid-template-columns:1fr 1fr}footer .wrap>div:first-child{grid-column:1/-1}}

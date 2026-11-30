@@ -27,7 +27,7 @@ const fmt=n=>(n||0).toLocaleString("fr-FR");
 const vNom=v=>VILLES[v]?VILLES[v].n:"";
 const badge=st=>STATUTS[st]?`<span class="badge ${STATUTS[st].c}">${STATUTS[st].l}</span>`:"";
 const initials=n=>String(n||"?").replace(/\(.*\)/,"").split(/[\s']+/).filter(w=>w.length>2||/^[A-Z]/.test(w)).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"?";
-const coLogo=(id,cls="")=>`<div class="co-logo ${cls}" style="background:${esc(CO[id]?.col||"#4a4f55")}">${esc(initials(CO[id]?.n))}</div>`;
+const coLogo=(id,cls="")=>CO[id]&&CO[id].logo?`<div class="co-logo ${cls}" style="background:#fff;border:1px solid var(--line)"><img src="${esc(CO[id].logo)}" alt=""></div>`:`<div class="co-logo ${cls}" style="background:${esc(CO[id]?.col||"#4a4f55")}">${esc(initials(CO[id]?.n))}</div>`;
 const slugify=s=>String(s).normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"x";
 const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
 const llOf=c=>(c.lat!=null&&c.lng!=null)?[c.lat,c.lng]:(VILLES[c.v]?VILLES[c.v].ll:[32.2,-6.4]);
@@ -98,7 +98,7 @@ async function loadAll(){
   const err=rg.error||v.error||i.error||c.error; if(err)throw err;
   SITE_PUBLIC=!!(rg.data&&rg.data.site_public);
   VILLES={};v.data.forEach(x=>VILLES[x.id]={n:x.nom,r:x.region,ll:[x.lat,x.lng],z:x.zoom,o:x.ordre});
-  CO={};i.data.forEach(x=>CO[x.id]={n:x.nom,k:x.categorie,v:x.ville_id,col:x.couleur,ver:x.verifie,since:x.depuis,eff:x.effectif,d:x.description,raw:x});
+  CO={};i.data.forEach(x=>CO[x.id]={n:x.nom,k:x.categorie,v:x.ville_id,col:x.couleur,ver:x.verifie,since:x.depuis,eff:x.effectif,d:x.description,logo:x.logo||"",site:x.site||"",li:x.linkedin||"",spec:x.specialites||"",real:x.realisations||"",raw:x});
   CH=c.data.map(mapChantier);
   await Promise.all([loadCounts(),loadPubs()]);
 }
@@ -124,6 +124,20 @@ async function checkAdmin(){
 }
 /* Accès aux chantiers : admin, membre validé, ou site ouvert à tous */
 const ACCESS=()=>IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide")||SITE_PUBLIC;
+/* ---------- Alertes « Pour vous » ---------- */
+const villeId=n=>Object.keys(VILLES).find(k=>norm(VILLES[k].n)===norm(n||""))||null;
+function alertePrefs(m){
+  m=m||{};const vs=(m.alerte_villes||[]).filter(k=>VILLES[k]);
+  return {villes:vs.length?vs:(villeId(m.ville)?[villeId(m.ville)]:[]),types:m.alerte_types||[],ao:!!m.alerte_ao};
+}
+const matchAlerte=(c,p)=>(!p.villes.length||p.villes.includes(c.v))&&(!p.types.length||p.types.includes(c.type))&&(!p.ao||c.st==="ao");
+const pubLe=c=>(c.raw&&c.raw.publie_le)||c.created;
+const vuLe=m=>m.vu_le||m.valide_le||m.created_at||"1970-01-01";
+function nbNouveaux(){
+  if(!MEMBRE||MEMBRE.statut!=="valide")return 0;
+  const p=alertePrefs(MEMBRE),t=new Date(vuLe(MEMBRE));
+  return PUB().filter(c=>matchAlerte(c,p)&&new Date(pubLe(c))>t).length;
+}
 const CAN_SIGNAL=()=>IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide");
 async function loadAdmin(){
   const [s,d,n,m]=await Promise.all([
@@ -147,7 +161,9 @@ function updateNav(){
   const plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>';
   const menu=`<button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>`;
   let h;
-  if(CAN_SIGNAL())h=`<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
+  const nb=nbNouveaux();
+  const bell=MEMBRE&&MEMBRE.statut==="valide"?`<a class="btn bell" href="#/pour-vous" title="Pour vous : chantiers de vos alertes" aria-label="Pour vous${nb?", "+nb+" nouveaux chantiers":""}">🔔${nb?`<span class="n">${nb>99?"99+":nb}</span>`:""}</a>`:"";
+  if(CAN_SIGNAL())h=`${bell}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
   else if(SESSION)h=`<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/">${MEMBRE&&MEMBRE.statut==="refuse"?"Accès refusé":"Compte en attente"}</a>`;
   else h=`<a class="btn hide-sm" href="#/connexion">Se connecter</a><a class="btn primary" href="#/inscription"><span>Inscrivez-vous pour y accéder</span><b class="sm-only">S'inscrire</b></a>`;
   $("#topAct").innerHTML=h+menu;
@@ -274,6 +290,11 @@ function vHome(){
     ${latest.length>4?`<div class="grid">${latest.slice(4,8).map(cardHome).join("")}</div>`:""}`:emptyBox("Les premiers chantiers arrivent très bientôt.")}
   </div></section>
 
+  ${mpListe().length?`<section class="blk" style="padding-top:0"><div class="wrap">
+    <div class="sec-h"><div><h2>Marchés publics attribués</h2><p>Qui a gagné, pour quel chantier, et qui contacter.</p></div><a class="more" href="#/marches-publics">Tous les marchés →</a></div>
+    <div class="grid">${mpListe().slice(0,4).map(cardHome).join("")}</div>
+  </div></section>`:""}
+
   <section class="blk" style="padding-top:0"><div class="wrap">
     <div class="sec-h"><div><h2>Parcourir par ville</h2></div><a class="more" href="#/villes">Toutes les villes →</a></div>
     <div class="cities">${cities.map(c=>`<a class="city" href="#/ville/${c.k}"><div><b>${esc(VILLES[c.k].n)}</b><small>${esc(VILLES[c.k].r)}</small></div><span class="n">${c.n}</span></a>`).join("")}</div>
@@ -376,6 +397,7 @@ function vDetail(id){
       <div class="fact"><span>Surface / taille</span><b>${esc(c.surf)}</b></div>
       <div class="fact"><span>Gabarit</span><b>${esc(c.niv)}</b></div>
      </div>
+     ${mpPanel(c)}
      ${c.desc?`<div class="panel"><h2>Le projet</h2><p style="margin:0;white-space:pre-line">${esc(c.desc)}</p></div>`:""}
      <div class="panel" id="social" data-cid="${c.id}"><div class="social-bar"><button class="sbtn" disabled>♡ J'aime</button><button class="sbtn" disabled>💬 Commenter</button><button class="sbtn" onclick="openShare(${c.id})">↗ Partager</button></div></div>
      <div class="panel"><h2>Intervenants</h2>
@@ -384,7 +406,7 @@ function vDetail(id){
       </tbody></table>`:'<p class="muted" style="margin:0">Intervenants en cours d\'identification.</p>'}
       <p class="muted" style="font-size:13px;margin:12px 0 0">Vous êtes intervenant sur ce chantier et n'apparaissez pas ? <a href="#/" onclick="openCorrection(${c.id},true);return false" style="color:var(--accent);font-weight:600">Ajoutez votre société</a></p>
      </div>
-     <div class="panel"><h2>Avancement</h2><ul class="timeline">${phases.map(([t,s])=>`<li class="${s}">${esc(t)}</li>`).join("")}</ul></div>
+     <div class="panel" id="etapes"><h2>Avancement</h2><ul class="timeline">${phases.map(([t,s])=>`<li class="${s}">${esc(t)}</li>`).join("")}</ul></div>
      <div class="panel"><h2>Localisation</h2><div class="mapbox"><div class="map sm" id="map1"></div></div><p class="muted" style="font-size:13px;margin:8px 0 0">Position approximative, ${esc(c.q)}${c.q?", ":""}${esc(city.n)}.</p></div>
      <div class="panel"><h2>Source</h2>
       <div class="source"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg><div><b>${esc(c.src.t||"Source BTP Direct")}</b><br>${esc(c.src.by)}${c.src.by&&c.src.d?" · ":""}${esc(c.src.d)}${c.src.url&&/^https?:\/\//i.test(c.src.url)?`<br><a href="${esc(c.src.url)}" target="_blank" rel="noopener nofollow" style="color:var(--brand);font-weight:600">Consulter la source ↗</a>`:""}<br><span class="muted">Vérifié par l'équipe BTP Direct avant publication.</span></div></div>
@@ -398,6 +420,7 @@ function vDetail(id){
       ${eg?`<div class="lockrow"><span>Conducteur de travaux</span><span class="lock">${lockI}<span class="blur">+212 6 •• •• ••</span></span></div>`:""}
       <div class="lockrow"><span>Responsable achats</span><span class="lock">${lockI}<span class="blur">achats@••••••.ma</span></span></div>
       <button class="btn primary lg" onclick="openContact(${c.id})">Obtenir le contact</button>
+      <button class="btn lg" style="width:100%;margin-top:8px" onclick="openInteret(${c.id})">✋ Je suis intéressé</button>
       <div class="note">Mise en relation à l'unité ou incluse dans l'abonnement Pro</div>
      </div>
      ${c.ints.filter(i=>i[0]!=="Sous-traitant"&&i[0]!=="Fournisseur").length?`<div class="panel" style="padding:4px;background:var(--panel);border:0">
@@ -424,7 +447,9 @@ function vCompany(id){
   const villes=[...new Set(list.map(c=>vNom(c.v)))];
   return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › <a href="#/entreprises">Entreprises</a> › ${esc(co.n)}</div>
    <div class="co-h">${coLogo(id)}<div><h1>${esc(co.n)} ${co.ver?`<span class="ver">${verI}Profil vérifié</span>`:""}</h1>
-    <div class="meta"><span>${esc(co.k)}</span>${co.v&&VILLES[co.v]?`<span>Siège : ${esc(vNom(co.v))}</span>`:""}${co.since?`<span>Depuis ${esc(co.since)}</span>`:""}${co.eff?`<span>${esc(co.eff)} salariés</span>`:""}</div></div>
+    <div class="meta"><span>${esc(co.k)}</span>${co.v&&VILLES[co.v]?`<span>Siège : ${esc(vNom(co.v))}</span>`:""}${co.since?`<span>Depuis ${esc(co.since)}</span>`:""}${co.eff?`<span>${esc(co.eff)} salariés</span>`:""}</div>
+    ${co.spec?`<p style="margin:8px 0 0">${esc(co.spec)}</p>`:""}
+    ${lienOk(co.site)||lienOk(co.li)?`<div class="co-links">${lienOk(co.site)?`<a class="btn" href="${esc(co.site)}" target="_blank" rel="noopener nofollow">Site web ↗</a>`:""}${lienOk(co.li)?`<a class="btn" href="${esc(co.li)}" target="_blank" rel="noopener nofollow">LinkedIn ↗</a>`:""}</div>`:""}</div>
     <div class="acts">${IS_ADMIN?`<button class="btn" onclick="editCo('${esc(id)}')">✎ Modifier</button>`:""}<button class="btn primary" onclick="openContact(null,'${esc(id)}')">Obtenir le contact</button></div></div>
    <div class="co-stats">
     <div class="fact"><span>Chantiers référencés</span><b>${list.length}</b></div>
@@ -439,7 +464,9 @@ function vCompany(id){
      ${list.length?`<div class="grid">${list.map(card).join("")}</div>`:'<div class="empty">Aucun chantier publié pour le moment.</div>'}
     </div>
     <aside>
+     <div id="coPriv"></div>
      ${co.d?`<div class="panel"><h2>À propos</h2><p style="margin:0;font-size:14px;white-space:pre-line">${esc(co.d)}</p></div>`:""}
+     ${co.real?`<div class="panel"><h2>Références</h2><p style="margin:0;font-size:14px;white-space:pre-line">${esc(co.real)}</p></div>`:""}
      <div class="panel"><h2>Implantation</h2><div class="mapbox"><div class="map sm" id="map1" style="height:220px"></div></div></div>
      <div class="panel contact-box"><h2>Coordonnées</h2>
       <div class="lockrow"><span>Téléphone</span><span class="lock">${lockI}<span class="blur">+212 5 •• •• •• ••</span></span></div>
@@ -457,8 +484,9 @@ function vCompanies(){
   const groups=cats.map(r=>[r,ids.filter(id=>CO[id].k===r)]).filter(g=>g[1].length);
   const plural=r=>r.startsWith("Maître d'ouvrage")?r.replace("Maître","Maîtres"):r.replace(/^(\S+)/,"$1s").replace("Bureaus","Bureaux");
   return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Entreprises</div>
-   <div class="page-h"><div><h1>Entreprises et intervenants</h1><p>Chaque société citée sur un chantier a son profil et la liste de ses références.</p></div></div>
-   ${groups.length?groups.map(([r,ids])=>`<h2 style="font-size:19px;margin:22px 0 12px">${esc(plural(r))}</h2><div class="co-list">${ids.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${CO[id].v&&VILLES[CO[id].v]?esc(vNom(CO[id].v))+" · ":""}${n(id)} chantier${n(id)>1?"s":""}</small></div></a>`).join("")}</div>`).join(""):'<div class="empty">Les entreprises apparaîtront ici dès la publication des premiers chantiers.</div>'}
+   <div class="page-h"><div><h1>Annuaire des entreprises</h1><p>Maîtres d'ouvrage, architectes, bureaux d'études, entreprises : chaque société a son profil, ses références et ses chantiers.</p></div></div>
+   ${groups.length?`<div class="co-filtres"><input id="cfQ" type="search" placeholder="Rechercher une société, une spécialité…" oninput="filtreCo()"><select id="cfK" onchange="filtreCo()"><option value="">Tous les métiers</option>${groups.map(([r])=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select><select id="cfV" onchange="filtreCo()"><option value="">Toutes les villes</option>${Object.entries(VILLES).filter(([k])=>ids.some(id=>CO[id].v===k)).map(([k,c])=>`<option value="${k}">${esc(c.n)}</option>`).join("")}</select></div><p class="muted" id="cfN" style="font-size:13.5px"></p>`:""}
+   ${groups.length?groups.map(([r,ids])=>`<div class="co-grp"><h2 style="font-size:19px;margin:22px 0 12px">${esc(plural(r))}</h2><div class="co-list">${ids.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}" data-k="${esc(CO[id].k)}" data-v="${esc(CO[id].v||"")}" data-n="${esc(norm([CO[id].n,CO[id].spec,CO[id].real].join(" ")))}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${CO[id].v&&VILLES[CO[id].v]?esc(vNom(CO[id].v))+" · ":""}${n(id)} chantier${n(id)>1?"s":""}</small></div></a>`).join("")}</div></div>`).join(""):'<div class="empty">Les entreprises apparaîtront ici dès la publication des premiers chantiers.</div>'}
   </div>`;
 }
 
@@ -538,7 +566,7 @@ async function compress(file,max=1600,sansLogo=false){
   return b;
 }
 async function uploadPhoto(file,folder){
-  const blob=await compress(file,1600,folder==="publicites");
+  const blob=await compress(file,folder==="entreprises"?600:1600,folder==="publicites"||folder==="entreprises");
   const path=`${folder}/${new Date().toISOString().slice(0,10)}/${crypto.randomUUID()}.jpg`;
   const {error}=await sb.storage.from("photos").upload(path,blob,{contentType:blob.type||"image/jpeg",upsert:false});
   if(error)throw error;
@@ -697,6 +725,159 @@ function goSearch(e){
   F.q=q; if(location.hash==="#/chantiers")route(); else location.hash="#/chantiers";
 }
 
+function vPourVous(){
+  const p=alertePrefs(MEMBRE),t=new Date(vuLe(MEMBRE));
+  const l=PUB().filter(c=>matchAlerte(c,p)).sort((a,b)=>new Date(pubLe(b))-new Date(pubLe(a)));
+  const neuf=l.filter(c=>new Date(pubLe(c))>t).length;
+  const types=[...new Set([...TYPES,...PUB().map(c=>c.type)])];
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Pour vous</div>
+   <div class="page-h"><div><h1>Pour vous</h1><p>${neuf?`<b>${neuf} nouveau${neuf>1?"x":""} chantier${neuf>1?"s":""}</b> depuis votre dernière visite. `:""}Les chantiers qui correspondent à vos alertes.</p></div></div>
+   <details class="panel" ${p.villes.length||p.types.length||p.ao?"":"open"}><summary style="cursor:pointer;font-weight:700">🔔 Mes alertes : ${esc(p.villes.length?p.villes.map(vNom).join(", "):"toutes les villes")} · ${esc(p.types.length?p.types.join(", "):"tous les types")}${p.ao?" · appels d'offres uniquement":""} <span style="color:var(--accent)">(modifier)</span></summary>
+    <form id="alForm" onsubmit="saveAlertes(event)" style="margin-top:14px">
+     <div class="field"><span class="lab">Villes <span class="hint">(aucune cochée = toutes)</span></span><div class="chips">${Object.entries(VILLES).map(([k,c])=>`<label><input type="checkbox" name="alV" value="${k}" ${p.villes.includes(k)?"checked":""}>${esc(c.n)}</label>`).join("")}</div></div>
+     <div class="field"><span class="lab">Types de chantier <span class="hint">(aucun coché = tous)</span></span><div class="chips">${types.map(x=>`<label><input type="checkbox" name="alT" value="${esc(x)}" ${p.types.includes(x)?"checked":""}>${esc(x)}</label>`).join("")}</div></div>
+     <label class="check"><input type="checkbox" id="alAo" ${p.ao?"checked":""}>Seulement les appels d'offres</label>
+     <button class="btn primary" id="alBtn">Enregistrer mes alertes</button>
+    </form></details>
+   ${l.length?`<div class="grid">${l.map(c=>(new Date(pubLe(c))>t?c=>`<div><span class="nouveau">NOUVEAU</span>${card(c)}</div>`:card)(c)).join("")}</div>`:emptyBox("Aucun chantier ne correspond à vos alertes pour le moment. Élargissez vos villes ou vos types ci-dessus.")}
+  </div>`;
+}
+async function saveAlertes(e){
+  e.preventDefault();const btn=$("#alBtn");btn.disabled=true;btn.textContent="Enregistrement…";
+  const villes=$$('input[name="alV"]:checked').map(i=>i.value),types=$$('input[name="alT"]:checked').map(i=>i.value),ao=$("#alAo").checked;
+  const {error}=await sb.rpc("mes_alertes",{villes,types,ao});
+  if(error){console.error(error);btn.disabled=false;btn.textContent="Enregistrer mes alertes";return toast("Enregistrement impossible pour le moment.")}
+  Object.assign(MEMBRE,{alerte_villes:villes,alerte_types:types,alerte_ao:ao});route();toast("Vos alertes sont enregistrées");
+}
+function marquerVu(){
+  if(!MEMBRE||MEMBRE.statut!=="valide")return;
+  sb.rpc("alertes_vues").then(({error})=>{if(!error){MEMBRE.vu_le=new Date().toISOString();updateNav()}},()=>{});
+}
+/* Admin : membres concernés par un chantier */
+function openConcernes(cid){
+  const c=CH.find(x=>x.id===cid);if(!c)return;
+  const l=(ADM.mem||[]).filter(m=>m.statut==="valide"&&matchAlerte(c,alertePrefs(m)));
+  const url=location.origin+"/c/"+c.id;
+  openModal(`<h2>Membres concernés</h2><p>« ${esc(c.nom)} » (${esc(vNom(c.v))}, ${esc(c.type)}) correspond aux alertes de <b>${l.length}</b> membre${l.length>1?"s":""}. Chaque bouton ouvre WhatsApp avec un message déjà écrit.</p>
+   ${l.length?l.map(m=>{const tel=(m.telephone||"").replace(/[^\d]/g,"").replace(/^0/,"212");const pre=String(m.nom||"").split(" ")[0];
+     const msg=encodeURIComponent(`Bonjour ${pre}, un nouveau chantier correspond à vos alertes sur BTP Direct : ${c.nom} (${vNom(c.v)}). Découvrez-le ici : ${url}`);
+     return `<div class="conc"><div><b>${esc(m.nom||"")}</b><br><small>${esc([m.societe,m.profil].filter(Boolean).join(" · "))}</small></div>${tel?`<a class="btn wa" href="https://wa.me/${tel}?text=${msg}" target="_blank" rel="noopener">WhatsApp</a>`:'<small>pas de numéro</small>'}</div>`}).join(""):'<div class="empty">Aucun membre validé n\'a d\'alerte qui correspond à ce chantier.</div>'}`);
+}
+
+/* ---------- Je suis intéressé ---------- */
+function openInteret(cid){
+  const c=CH.find(x=>x.id===cid);if(!c)return;
+  const mo=c.ints.find(i=>i[0]==="Maître d'ouvrage"),eg=c.ints.find(i=>i[0]==="Entreprise générale");
+  const opts=[mo&&["Maître d'ouvrage : "+CO[mo[1]].n,mo[1]],eg&&["Entreprise principale : "+CO[eg[1]].n,eg[1]],["Je ne sais pas, l'équipe BTP Direct choisit le bon contact",""]].filter(Boolean);
+  openModal(`<h2>Je suis intéressé</h2><p>« ${esc(c.nom)} ». L'équipe BTP Direct transmet votre intérêt au bon interlocuteur et vous met en relation.</p>
+   <form id="intForm" onsubmit="sendInteret(event,${c.id})"><div id="intErr"></div>
+    <div class="field"><span class="lab">Qui voulez-vous joindre ?</span><div class="radios" style="flex-direction:column;align-items:flex-start">${opts.map((o,i)=>`<label><input type="radio" name="intQ" value="${esc(o[1])}" data-l="${esc(o[0])}" ${i===0?"checked":""}>${esc(o[0])}</label>`).join("")}</div></div>
+    <div class="field"><label for="intMsg">Ce que vous proposez</label><textarea id="intMsg" required maxlength="3000" placeholder="Ex. : nous fournissons les menuiseries aluminium, nous aimerions être consultés."></textarea></div>
+    ${MEMBRE?`<p class="fine" style="margin-top:0">Envoyé avec vos coordonnées : ${esc(MEMBRE.nom||"")}${MEMBRE.societe?", "+esc(MEMBRE.societe):""}, ${esc(MEMBRE.telephone||MEMBRE.email||"")}.</p>`:""}
+    <button class="btn primary lg" style="width:100%" id="intBtn">Envoyer</button></form>`);
+}
+async function sendInteret(e,cid){
+  e.preventDefault();const btn=$("#intBtn");btn.disabled=true;btn.textContent="Envoi…";
+  const q=document.querySelector('input[name="intQ"]:checked');const m=MEMBRE||{};
+  const {error}=await sb.from("demandes").insert({type:"interet",chantier_id:cid,intervenant_id:q&&q.value?q.value:null,offre:q?q.dataset.l.slice(0,100):null,
+    nom:m.nom||null,societe:m.societe||null,telephone:m.telephone||null,email:m.email||(SESSION&&SESSION.user.email)||null,message:$("#intMsg").value.trim()});
+  if(error){console.error(error);$("#intErr").innerHTML='<div class="err">L\'envoi n\'a pas abouti. Réessayez dans un instant.</div>';btn.disabled=false;btn.textContent="Envoyer";return}
+  $("#modalC").innerHTML=`<button class="x" onclick="closeModal()" aria-label="Fermer">×</button><div class="success" style="padding:20px 0"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="padding:0">C'est transmis !</h2><p>L'équipe BTP Direct contacte l'interlocuteur et revient vers vous très vite.</p><button class="btn" onclick="closeModal()">Fermer</button></div>`;
+}
+
+/* ---------- Étapes d'avancement ---------- */
+let ETAPES=[];
+async function loadEtapes(cid){
+  const el=$("#etapes");if(!el)return;
+  let l=[];try{const {data,error}=await sb.from("chantier_etapes").select("*").eq("chantier_id",cid).order("date_etape",{ascending:true});if(!error)l=data||[]}catch(e){}
+  ETAPES=l;
+  const c=CH.find(x=>x.id===cid);
+  if(!l.length||!c||!$("#etapes"))return;
+  $("#etapes").innerHTML=`<h2>Avancement</h2><div style="display:flex;justify-content:space-between;font-size:13.5px"><span class="muted">${esc(STATUTS[c.st]?STATUTS[c.st].l:"")}</span><b>${c.av} %</b></div><div class="barre"><i style="width:${Math.max(0,Math.min(100,c.av))}%"></i></div>
+   <ul class="etapes">${l.map((s,i)=>`<li><span class="d">${esc(new Date(s.date_etape).toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}))}</span><b>${esc(s.titre)}</b>${s.texte?`<p>${esc(s.texte)}</p>`:""}${(s.photos||[]).length?`<div class="ph">${s.photos.map((u,j)=>`<img src="${esc(u)}" alt="" loading="lazy" onclick="openLbEt(${i},${j})">`).join("")}</div>`:""}</li>`).join("")}</ul>`;
+}
+function openLbEt(i,j){LB={list:ETAPES[i].photos,i:j};lbShow();$("#lb").classList.add("open")}
+/* Admin : étapes dans l'éditeur */
+async function drawEtAdm(cid){
+  const el=$("#etAdm");if(!el)return;
+  const {data,error}=await sb.from("chantier_etapes").select("*").eq("chantier_id",cid).order("date_etape",{ascending:true});
+  if(error){el.innerHTML='<p class="muted" style="font-size:13px">Collez d\'abord le texte « 10-alertes-annuaire.sql » dans Supabase pour activer les étapes.</p>';return}
+  ETAPES=data||[];
+  el.innerHTML=(ETAPES.length?ETAPES.map(s=>`<div class="et-adm"><div><b>${esc(s.titre)}</b><br><small class="muted">${esc(new Date(s.date_etape).toLocaleDateString("fr-FR"))} · ${(s.photos||[]).length} photo(s)</small></div><button type="button" class="btn" style="padding:4px 10px" onclick="delEtape(${+s.id},${cid},this)">×</button></div>`).join(""):'<p class="muted" style="font-size:13px;margin:0">Aucune étape pour le moment.</p>')+
+   `<button type="button" class="btn" style="margin-top:10px;width:100%" onclick="openEtape(${cid})">+ Ajouter une étape</button>`;
+}
+let ET_PH=[];
+function openEtape(cid){
+  ET_PH=[];
+  openModal(`<h2>Nouvelle étape</h2><p>Elle s'affiche sur la fiche, dans « Avancement », avec ses photos.</p><form onsubmit="saveEtape(event,${cid})"><div id="etErr"></div>
+   <div class="row"><div class="field"><label for="etD">Date</label><input id="etD" type="date" required value="${jour()}"></div>
+   <div class="field"><label for="etT">Titre</label><input id="etT" required minlength="2" maxlength="200" placeholder="Ex. Gros œuvre terminé, Pose de la façade…"></div></div>
+   <div class="field"><label for="etX">Détails <span class="hint">(facultatif)</span></label><textarea id="etX" maxlength="3000"></textarea></div>
+   <div class="thumbs" id="etPh"></div>
+   <label class="drop" style="padding:12px;margin:8px 0 14px"><b>+ Ajouter des photos</b><input type="file" accept="image/*" multiple onchange="addEtPh(this)"></label>
+   <button class="btn primary lg" style="width:100%" id="etBtn">Ajouter l'étape</button></form>`);
+}
+async function addEtPh(inp){
+  const files=[...inp.files];inp.value="";
+  for(const f of files){toast("Envoi de la photo…");try{ET_PH.push(await uploadPhoto(f,"etapes"))}catch(e){toast("Erreur photo : "+(e.message||e))}}
+  $("#etPh").innerHTML=ET_PH.map(u=>`<div class="ph"><img src="${esc(u)}" alt=""></div>`).join("");
+}
+async function saveEtape(e,cid){
+  e.preventDefault();const btn=$("#etBtn");btn.disabled=true;
+  const {error}=await sb.from("chantier_etapes").insert({chantier_id:cid,date_etape:$("#etD").value,titre:$("#etT").value.trim(),texte:$("#etX").value.trim()||null,photos:ET_PH});
+  if(error){btn.disabled=false;$("#etErr").innerHTML=`<div class="err">Erreur : ${esc(error.message)}</div>`;return}
+  closeModal();drawEtAdm(cid);toast("Étape ajoutée");
+}
+async function delEtape(id,cid,btn){
+  if(btn.dataset.ok!=="1"){btn.dataset.ok="1";btn.textContent="Supprimer ?";return}
+  const {error}=await sb.from("chantier_etapes").delete().eq("id",id);if(error)return toast("Erreur : "+error.message);drawEtAdm(cid);
+}
+
+/* ---------- Marchés publics attribués ---------- */
+const egOf=c=>c.ints.find(i=>i[0]==="Entreprise générale");
+const moOf=c=>c.ints.find(i=>i[0]==="Maître d'ouvrage");
+const mpListe=()=>PUB().filter(c=>c.pub&&(egOf(c)||c.raw.ao_reference||c.raw.date_attribution)).sort((a,b)=>new Date(pubLe(b))-new Date(pubLe(a)));
+function mpPanel(c){
+  const r=c.raw||{},eg=egOf(c),mo=moOf(c),lien=/^https:\/\//i.test(r.ao_lien||"")?r.ao_lien:"";
+  if(!c.pub||!(eg||r.ao_reference||r.date_attribution||lien))return "";
+  const row=(k,v)=>v?`<div class="lockrow"><span>${k}</span><span>${v}</span></div>`:"";
+  return `<div class="panel mp"><h2>Marché public attribué</h2>
+   ${row("Maître d'ouvrage",mo?`<a href="#/entreprise/${esc(mo[1])}">${esc(CO[mo[1]].n)}</a>`:"")}
+   ${row("Attributaire",eg?`<a href="#/entreprise/${esc(eg[1])}">${esc(CO[eg[1]].n)}</a>`:"")}
+   ${row("Montant",c.montant!=="n.c."?esc(c.montant):"")}
+   ${row("Attribué le",esc(r.date_attribution||""))}
+   ${row("Référence de l'appel d'offres",esc(r.ao_reference||""))}
+   <div class="co-links">${lien?`<a class="btn" href="${esc(lien)}" target="_blank" rel="noopener nofollow">Voir l'appel d'offres officiel ↗</a>`:""}<button class="btn primary" onclick="openInteret(${c.id})">✋ Je suis intéressé</button></div>
+   <p class="muted" style="font-size:13px;margin:10px 0 0">Fournisseur ou sous-traitant ? Proposez vos services à ${eg?esc(CO[eg[1]].n):"l'entreprise retenue"} : l'équipe BTP Direct fait la mise en relation.</p></div>`;
+}
+function vMarches(){
+  const l=mpListe();
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Marchés publics attribués</div>
+   <div class="page-h"><div><h1>Marchés publics attribués</h1><p>Qui a gagné, pour quel chantier, et qui contacter. Les appels d'offres officiels restent sur marchespublics.gov.ma.</p></div></div>
+   ${l.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th>Chantier</th><th class="hide-sm">Maître d'ouvrage</th><th>Attributaire</th><th class="hide-sm">Montant</th><th class="hide-sm">Attribué le</th><th></th></tr></thead><tbody>
+   ${l.map(c=>{const eg=egOf(c),mo=moOf(c),lien=/^https:\/\//i.test(c.raw.ao_lien||"")?c.raw.ao_lien:"";return `<tr><td><a href="#/chantier/${c.id}" style="font-weight:600;text-decoration:none">${esc(c.nom)}</a><br><small class="muted">${esc(vNom(c.v))} · ${esc(c.type)}</small></td>
+    <td class="hide-sm">${mo?`<a href="#/entreprise/${esc(mo[1])}">${esc(CO[mo[1]].n)}</a>`:"—"}</td><td>${eg?`<a href="#/entreprise/${esc(eg[1])}">${esc(CO[eg[1]].n)}</a>`:"—"}</td>
+    <td class="hide-sm">${esc(c.montant)}</td><td class="hide-sm">${esc(c.raw.date_attribution||"—")}</td>
+    <td><div class="acts">${lien?`<a class="btn" href="${esc(lien)}" target="_blank" rel="noopener nofollow">AO officiel ↗</a>`:""}<button class="btn" onclick="openInteret(${c.id})">Intéressé</button></div></td></tr>`}).join("")}
+   </tbody></table></div>`:emptyBox("Les marchés publics attribués apparaîtront ici.")}
+  </div>`;
+}
+
+/* ---------- Annuaire : filtres ---------- */
+function filtreCo(){
+  const q=norm($("#cfQ").value),k=$("#cfK").value,v=$("#cfV").value;let n=0;
+  $$(".co-item").forEach(a=>{const ok=(!q||a.dataset.n.includes(q))&&(!k||a.dataset.k===k)&&(!v||a.dataset.v===v);a.hidden=!ok;if(ok)n++});
+  $$(".co-grp").forEach(g=>{g.hidden=!g.querySelector(".co-item:not([hidden])")});
+  $("#cfN").textContent=n+" entreprise"+(n>1?"s":"");
+}
+async function loadCoPriv(id){
+  const el=$("#coPriv");if(!el||!IS_ADMIN)return;
+  const {data,error}=await sb.from("intervenant_contacts").select("*").eq("intervenant_id",id).maybeSingle();
+  if(error)return;
+  const d=data||{},tel=(d.telephone||"").replace(/[^\d]/g,"").replace(/^0/,"212");
+  el.innerHTML=`<div class="panel"><h2>Coordonnées <small class="muted" style="font-weight:400">(visibles par vous seul)</small></h2>
+   ${d.dirigeant||d.telephone||d.email?`${d.dirigeant?`<div class="lockrow"><span>Dirigeant</span><b>${esc(d.dirigeant)}</b></div>`:""}${d.telephone?`<div class="lockrow"><span>Téléphone</span><a href="https://wa.me/${tel}" target="_blank" rel="noopener">${esc(d.telephone)}</a></div>`:""}${d.email?`<div class="lockrow"><span>E-mail</span><a href="mailto:${esc(d.email)}">${esc(d.email)}</a></div>`:""}${d.note?`<p class="muted" style="font-size:13px;white-space:pre-line">${esc(d.note)}</p>`:""}`:'<p class="muted" style="font-size:13px;margin:0">Aucune coordonnée. Ajoutez-les avec « Modifier ».</p>'}</div>`;
+}
 function vNotFound(){return `<div class="wrap"><div class="empty" style="margin:40px 0">Page introuvable. <a href="#/" style="color:var(--accent)">Retour à l'accueil</a></div></div>`}
 function vBientot(){
   const li=CFG.LINKEDIN_PAGE||CFG.LINKEDIN_PROFIL;
@@ -834,7 +1015,7 @@ function vAdmCh(){
    ${CH.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th>Chantier</th><th class="hide-sm">Ville</th><th class="hide-sm">Statut</th><th>Visible</th><th class="hide-sm">Vues</th><th></th></tr></thead><tbody>
    ${CH.map(c=>`<tr><td><a href="#/chantier/${c.id}" style="font-weight:600;text-decoration:none">${esc(c.nom)}</a><br><small class="muted">${esc(c.type)} · ${c.photos.length} photo(s) · ${c.ints.length} intervenant(s)</small></td><td class="hide-sm">${esc(vNom(c.v))}</td><td class="hide-sm">${badge(c.st)}</td>
     <td><label class="opt" style="padding:0"><input type="checkbox" ${c.publie?"checked":""} onchange="togglePub(${c.id},this.checked)">${c.publie?"Publié":"Brouillon"}</label></td><td class="hide-sm">${fmt(c.vues)}</td>
-    <td><div class="acts"><a class="btn" href="#/admin/edit/${c.id}">Modifier</a><button class="btn" onclick="delCh(${c.id},this)">Supprimer</button></div></td></tr>`).join("")}
+    <td><div class="acts">${c.publie?`<button class="btn" onclick="openConcernes(${c.id})" title="Membres dont les alertes correspondent">Prévenir (${(ADM.mem||[]).filter(m=>m.statut==="valide"&&matchAlerte(c,alertePrefs(m))).length})</button>`:""}<a class="btn" href="#/admin/edit/${c.id}">Modifier</a><button class="btn" onclick="delCh(${c.id},this)">Supprimer</button></div></td></tr>`).join("")}
    </tbody></table></div>`:`<div class="empty">Aucun chantier pour le moment.<br><a href="#/admin/edit/nouveau" style="color:var(--accent);font-weight:600">Ajouter votre premier chantier</a></div>`}
   </div>`;
 }
@@ -887,7 +1068,13 @@ function vAdmEdit(id,sigId){
      <div class="field"><label for="eSurf">Surface / taille</label><input id="eSurf" maxlength="80" value="${val("surface")}"></div>
      <div class="field"><label for="eNiv">Gabarit <span class="hint">(ex. R+11, 2 sous-sols)</span></label><input id="eNiv" maxlength="80" value="${val("gabarit")}"></div>
     </div>
-    <label class="check"><input type="checkbox" id="ePub" ${c&&r.marche_public?"checked":""}>Marché public</label>
+    <label class="check"><input type="checkbox" id="ePub" ${c&&r.marche_public?"checked":""} onchange="$('#eMp').hidden=!this.checked">Marché public</label>
+    <div id="eMp" ${c&&r.marche_public?"":"hidden"} class="row" style="background:var(--fini-soft);border-radius:12px;padding:12px;margin-bottom:12px">
+     <div class="field"><label for="eAoR">Référence de l'appel d'offres</label><input id="eAoR" maxlength="120" value="${val("ao_reference")}" placeholder="Ex. AO n° 12/2026"></div>
+     <div class="field"><label for="eAoD">Date d'attribution</label><input id="eAoD" maxlength="60" value="${val("date_attribution")}" placeholder="Ex. Mars 2026"></div>
+     <div class="field" style="grid-column:1/-1"><label for="eAoL">Lien vers l'appel d'offres officiel <span class="hint">(marchespublics.gov.ma)</span></label><input id="eAoL" type="text" inputmode="url" maxlength="1000" value="${val("ao_lien")}" placeholder="https://www.marchespublics.gov.ma/…"></div>
+     <p class="muted" style="grid-column:1/-1;font-size:13px;margin:0">L'attributaire est l'« Entreprise générale » indiquée dans les intervenants.</p>
+    </div>
     <div class="field"><label for="eDesc">Description</label><textarea id="eDesc" style="min-height:120px">${esc(desc||"")}</textarea></div>
 
     <h2>Photos</h2>
@@ -915,6 +1102,7 @@ function vAdmEdit(id,sigId){
     <button class="btn primary lg" style="width:100%" id="eBtn">Enregistrer</button>
    </form>
    <aside><div class="side-box"><h3>Astuce</h3><p>Décochez « Publier » pour garder la fiche en brouillon le temps de compléter les informations.</p><p style="margin:0">Le nom affiché sur la fiche, la carte et le panneau de chantier vient directement de ce formulaire.</p></div>
+   <div class="side-box"><h3>Étapes du chantier</h3><p style="font-size:13.5px">Ajoutez les grandes étapes (démarrage, gros œuvre, façade…) avec leur date et leurs photos : elles s'affichent dans « Avancement » sur la fiche.</p>${c?'<div id="etAdm"><p class="muted" style="font-size:13px">Chargement…</p></div>':'<p class="muted" style="font-size:13px;margin:0">Enregistrez d\'abord le chantier pour ajouter des étapes.</p>'}</div>
    ${s&&s.photos.length?`<div class="side-box"><h3>Photos du signalement</h3><p>Elles ont été reprises automatiquement dans la fiche.</p></div>`:""}</aside>
    </div></div>`;
 }
@@ -972,6 +1160,7 @@ async function saveCh(e){
       avancement:Math.max(0,Math.min(100,parseInt($("#eAv").value)||0)),montant:g("#eMt"),marche_public:$("#ePub").checked,
       surface:g("#eSurf"),gabarit:g("#eNiv"),description:g("#eDesc"),source_titre:g("#eSrcT"),source_par:g("#eSrcBy"),
       source_date:g("#eSrcD"),source_url:g("#eSrcU"),auteur_nom:g("#eAut"),photos:ED.photos,publie:$("#ePubl").checked};
+    const aoL=g("#eAoL");Object.assign(row,{ao_reference:g("#eAoR"),date_attribution:g("#eAoD"),ao_lien:aoL?(/^https?:\/\//i.test(aoL)?aoL:"https://"+aoL).replace(/^http:/i,"https:"):null});
     if(row.statut==="fini"&&row.avancement<100)row.avancement=100;
     let id=ED.id;
     if(id){const {error}=await sb.from("chantiers").update(row).eq("id",id);if(error)throw error}
@@ -983,20 +1172,20 @@ async function saveCh(e){
     if(ED.sigId)await sb.from("signalements").update({etat:"publie"}).eq("id",ED.sigId);
     await refresh();toast("Chantier enregistré");location.hash="#/chantier/"+id;
   }catch(err){
-    console.error(err);$("#edErr").innerHTML=`<div class="err">Erreur : ${esc(err.message||err)}</div>`;
+    console.error(err);$("#edErr").innerHTML=`<div class="err">Erreur : ${esc(/column|schema cache/i.test(err.message||"")?"collez d'abord le texte « 10-alertes-annuaire.sql » dans Supabase, puis réessayez.":(err.message||err))}</div>`;
     btn.disabled=false;btn.textContent="Enregistrer";window.scrollTo({top:0,behavior:"smooth"});
   }
 }
 
 /* Demandes */
 function vAdmDem(){
-  const T={contact:"Mise en relation",abonnement:"Abonnement Pro",alerte:"Alerte chantier",pub:"Publicité",correction:"Correction",revendication:"Revendication"};
+  const T={contact:"Mise en relation",abonnement:"Abonnement Pro",alerte:"Alerte chantier",pub:"Publicité",correction:"Correction",revendication:"Revendication",interet:"Je suis intéressé"};
   return `<div class="wrap">${admTabs("demandes")}
    ${ADM.dem.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th>Demande</th><th>Contact</th><th class="hide-sm">Message</th><th>Traitée</th></tr></thead><tbody>
    ${ADM.dem.map(d=>{const c=d.chantier_id&&CH.find(x=>x.id===d.chantier_id);const co=d.intervenant_id&&CO[d.intervenant_id];const tel=(d.telephone||"").replace(/[^\d]/g,"").replace(/^0/,"212");
    return `<tr style="${d.traite?"opacity:.55":""}"><td><span class="tag">${esc(T[d.type]||d.type)}</span><br><small class="muted">${esc(dateFr(d.created_at))}</small>${c?`<br><a href="#/chantier/${c.id}" style="font-size:13px">${esc(c.nom)}</a>`:""}${co?`<br><a href="#/entreprise/${esc(d.intervenant_id)}" style="font-size:13px">${esc(co.n)}</a>`:""}</td>
    <td><b>${esc(d.nom||"")}</b>${d.societe?`<br>${esc(d.societe)}`:""}${d.telephone?`<br><a href="https://wa.me/${tel}" target="_blank" rel="noopener">${esc(d.telephone)}</a>`:""}${d.email?`<br><a href="mailto:${esc(d.email)}">${esc(d.email)}</a>`:""}</td>
-   <td class="hide-sm" style="max-width:340px;white-space:pre-line">${esc(d.message||"")}</td>
+   <td class="hide-sm" style="max-width:340px;white-space:pre-line">${d.type==="interet"&&d.offre?`<b>Pour : ${esc(d.offre)}</b>\n`:""}${esc(d.message||"")}</td>
    <td><input type="checkbox" ${d.traite?"checked":""} onchange="demTraite(${d.id},this.checked)" aria-label="Traitée"></td></tr>`}).join("")}
    </tbody></table></div>`:'<div class="empty">Aucune demande pour le moment. Les clics sur « Obtenir le contact », « Suivre », « Annoncer ici »… arrivent ici.</div>'}</div>`;
 }
@@ -1011,8 +1200,10 @@ function vAdmCo(){
    ${ids.map(id=>`<tr><td><a href="#/entreprise/${esc(id)}" style="font-weight:600;text-decoration:none">${esc(CO[id].n)}</a> ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</td><td class="hide-sm">${esc(CO[id].k)}</td><td class="hide-sm">${CH.filter(c=>c.ints.some(i=>i[1]===id)).length}</td><td><div class="acts"><button class="btn" onclick="editCo('${esc(id)}')">Modifier</button><button class="btn" onclick="delCo('${esc(id)}',this)">Supprimer</button></div></td></tr>`).join("")}
    </tbody></table></div>`:'<div class="empty">Aucune entreprise pour le moment.</div>'}</div>`;
 }
-function editCo(id){
+async function editCo(id){
   const r=id?CO[id].raw||{}:{};
+  let pv={};if(id){try{const {data}=await sb.from("intervenant_contacts").select("*").eq("intervenant_id",id).maybeSingle();pv=data||{}}catch(e){}}
+  CO_LOGO=r.logo||"";
   const cats=[...new Set([...ROLES,r.categorie].filter(Boolean))];
   openModal(`<h2>${id?"Modifier l'entreprise":"Nouvelle entreprise"}</h2><p></p><form onsubmit="saveCo(event,${id?`'${esc(id)}'`:"null"})"><div id="coErr"></div>
    <div class="field"><label for="cN">Nom</label><input id="cN" required maxlength="200" value="${esc(r.nom||"")}"></div>
@@ -1021,19 +1212,39 @@ function editCo(id){
    <div class="field"><label for="cS">Créée en</label><input id="cS" type="number" min="1900" max="2100" value="${esc(r.depuis||"")}"></div>
    <div class="field"><label for="cE">Effectif</label><input id="cE" maxlength="60" value="${esc(r.effectif||"")}" placeholder="Ex. 50 à 80"></div></div>
    <div class="field"><label for="cD">Description</label><textarea id="cD">${esc(r.description||"")}</textarea></div>
+   <div class="field"><label for="cSp">Spécialités <span class="hint">(ex. Gros œuvre, bâtiments R+10, villas haut standing)</span></label><input id="cSp" maxlength="300" value="${esc(r.specialites||"")}"></div>
+   <div class="field"><label for="cR">Références <span class="hint">(une par ligne : projet, ville, année)</span></label><textarea id="cR">${esc(r.realisations||"")}</textarea></div>
+   <div class="row"><div class="field"><label for="cW">Site web</label><input id="cW" type="text" inputmode="url" maxlength="300" value="${esc(r.site||"")}" placeholder="https://"></div>
+   <div class="field"><label for="cL">Page LinkedIn</label><input id="cL" type="text" inputmode="url" maxlength="300" value="${esc(r.linkedin||"")}" placeholder="https://www.linkedin.com/company/…"></div></div>
+   <div class="field"><span class="lab">Logo</span><div style="display:flex;gap:12px;align-items:center"><div id="cLogoP">${r.logo?`<img src="${esc(r.logo)}" alt="" style="width:56px;height:56px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">`:""}</div><input id="cLogo" type="file" accept="image/*" onchange="upCoLogo(this)"></div></div>
+   <h3 style="margin:18px 0 6px">Coordonnées <small class="muted" style="font-weight:400">(visibles par vous seul, pour faire la mise en relation)</small></h3>
+   <div class="row"><div class="field"><label for="cPD">Dirigeant / contact</label><input id="cPD" maxlength="200" value="${esc(pv.dirigeant||"")}"></div>
+   <div class="field"><label for="cPT">Téléphone</label><input id="cPT" type="tel" maxlength="60" value="${esc(pv.telephone||"")}"></div>
+   <div class="field"><label for="cPE">E-mail</label><input id="cPE" type="email" maxlength="200" value="${esc(pv.email||"")}"></div></div>
+   <div class="field"><label for="cPN">Note interne</label><textarea id="cPN" style="min-height:60px">${esc(pv.note||"")}</textarea></div>
    <div class="row"><div class="field"><label for="cC">Couleur du logo</label><input id="cC" type="color" value="${esc(r.couleur||"#0e3468")}" style="height:44px;padding:4px"></div>
    <label class="check" style="align-self:end"><input type="checkbox" id="cVer" ${r.verifie?"checked":""}>Profil vérifié</label></div>
    <button class="btn primary lg" style="width:100%">Enregistrer</button></form>`);
 }
 async function saveCo(e,id){
   e.preventDefault();
+  const url=v=>{v=v.trim();if(v&&!/^https?:\/\//i.test(v))v="https://"+v;return v||null};
   const row={nom:$("#cN").value.trim(),categorie:$("#cK").value,ville_id:$("#cV").value||null,depuis:parseInt($("#cS").value)||null,
-    effectif:$("#cE").value.trim()||null,description:$("#cD").value.trim()||null,couleur:$("#cC").value,verifie:$("#cVer").checked};
+    effectif:$("#cE").value.trim()||null,description:$("#cD").value.trim()||null,couleur:$("#cC").value,verifie:$("#cVer").checked,
+    specialites:$("#cSp").value.trim()||null,realisations:$("#cR").value.trim()||null,site:url($("#cW").value),linkedin:url($("#cL").value),logo:CO_LOGO||null};
+  const pv={dirigeant:$("#cPD").value.trim()||null,telephone:$("#cPT").value.trim()||null,email:$("#cPE").value.trim()||null,note:$("#cPN").value.trim()||null};
   let r;
   if(id)r=await sb.from("intervenants").update(row).eq("id",id);
-  else{let nid=slugify(row.nom),k=2;while(CO[nid])nid=slugify(row.nom)+"-"+(k++);r=await sb.from("intervenants").insert({id:nid,...row})}
-  if(r.error){$("#coErr").innerHTML=`<div class="err">Erreur : ${esc(r.error.message)}</div>`;return}
+  else{let nid=slugify(row.nom),k=2;while(CO[nid])nid=slugify(row.nom)+"-"+(k++);r=await sb.from("intervenants").insert({id:nid,...row});r.newId=nid}
+  if(r.error){$("#coErr").innerHTML=`<div class="err">Erreur : ${esc(/column|schema cache/i.test(r.error.message)?"collez d'abord le texte « 10-alertes-annuaire.sql » dans Supabase.":r.error.message)}</div>`;$("#coErr").scrollIntoView({block:"center"});return}
+  const realId=id||(r.newId);
+  if(realId&&(pv.dirigeant||pv.telephone||pv.email||pv.note||id)){const x=await sb.from("intervenant_contacts").upsert({intervenant_id:realId,...pv,updated_at:new Date().toISOString()});if(x.error)console.error(x.error)}
   closeModal();await refresh();route();toast("Entreprise enregistrée");
+}
+let CO_LOGO="";
+async function upCoLogo(inp){
+  const f=inp.files[0];if(!f)return;toast("Envoi du logo…");
+  try{CO_LOGO=await uploadPhoto(f,"entreprises");$("#cLogoP").innerHTML=`<img src="${esc(CO_LOGO)}" alt="" style="width:56px;height:56px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">`;toast("Logo prêt. Pensez à enregistrer.")}catch(e){toast("Erreur logo : "+(e.message||e))}
 }
 async function delCo(id,btn){
   if(btn.dataset.sure!=="1"){btn.dataset.sure="1";btn.textContent="Confirmer ?";btn.style.color="var(--accent)";setTimeout(()=>{if(btn.isConnected){btn.dataset.sure="";btn.textContent="Supprimer";btn.style.cssText=""}},4000);return}
@@ -1137,10 +1348,10 @@ function exportCh(){
       debut:r.debut||"",fin:r.fin||"",montant:r.montant||"",pub:r.marche_public?"Oui":"Non",surface:r.surface||"",gabarit:r.gabarit||"",
       mo:mo.join(", "),ints:c.ints.map(([role,id])=>role+" : "+CO[id].n).join(" | "),desc:r.description||"",
       src:[r.source_titre,r.source_par,r.source_date].filter(Boolean).join(" · "),srcu:r.source_url||"",auteur:r.auteur_nom||"",
-      publie:c.publie?"Oui":"Non (brouillon)",vues:c.vues,photos:(c.photos||[]).length,lien:location.origin+"/#/chantier/"+c.id}});
+      publie:c.publie?"Oui":"Non (brouillon)",aoref:r.ao_reference||"",aodate:r.date_attribution||"",aolien:r.ao_lien||"",vues:c.vues,photos:(c.photos||[]).length,lien:location.origin+"/#/chantier/"+c.id}});
   const cols=[["Créé le","created_at"],["Chantier","nom"],["Ville","ville"],["Quartier / adresse","quartier"],["Type","type"],["Statut","statut"],["Avancement","avancement"],
     ["Début","debut"],["Fin","fin"],["Montant","montant"],["Marché public","pub"],["Surface","surface"],["Gabarit","gabarit"],["Maître d'ouvrage","mo"],["Intervenants","ints"],
-    ["Description","desc"],["Source","src"],["Lien source","srcu"],["Publié par","auteur"],["Publié","publie"],["Vues","vues"],["Photos","photos"],["Fiche","lien"]];
+    ["Description","desc"],["Source","src"],["Lien source","srcu"],["Publié par","auteur"],["Réf. appel d'offres","aoref"],["Attribué le","aodate"],["Lien appel d'offres","aolien"],["Publié","publie"],["Vues","vues"],["Photos","photos"],["Fiche","lien"]];
   csvDownload(cols,list,"btp-direct-chantiers");
 }
 function exportMem(){
@@ -1206,7 +1417,7 @@ function route(){
     else if(a==="reglages")app.innerHTML=vAdmReg();
     else if(a==="inscrits")app.innerHTML=vAdmMem();
     else if(a==="publicites"){app.innerHTML=vAdmPub();bindPub()}
-    else if(a==="edit"){app.innerHTML=vAdmEdit(b,b==="nouveau"?c2:null);if($("#edForm"))bindEdit()}
+    else if(a==="edit"){app.innerHTML=vAdmEdit(b,b==="nouveau"?c2:null);if($("#edForm")){bindEdit();if(b!=="nouveau")drawEtAdm(+b)}}
     else app.innerHTML=vNotFound();
   }
   else if(r==="connexion"){if(SESSION){location.hash=IS_ADMIN?"#/admin":"#/";return}app.innerHTML=vLogin(false);navKey="home"}
@@ -1216,12 +1427,14 @@ function route(){
   else if(r==="signaler"){location.hash=SESSION?"#/":"#/inscription";return}
   else if(closed){app.innerHTML=vBientot();navKey="home"}
   else if(r===""){app.innerHTML=vHome();fitTo(makeMap($("#map1"),PUB(),[32.2,-6.4],6),PUB())}
+  else if(r==="pour-vous"&&MEMBRE&&MEMBRE.statut==="valide"){app.innerHTML=vPourVous();marquerVu()}
+  else if(r==="marches-publics"){app.innerHTML=vMarches()}
   else if(r==="ville"&&VILLES[a]){app.innerHTML=vList(a);bindList(a);navKey="villes"}
   else if(r==="chantiers"){app.innerHTML=vList(null);bindList(null)}
   else if(r==="villes"){app.innerHTML=vVilles();makeMap($("#map1"),PUB(),[31.8,-7.2],5)}
-  else if(r==="chantier"){app.innerHTML=vDetail(a);const c=CH.find(x=>x.id==a);if(c&&(c.publie||IS_ADMIN)){loadSocial(c.id);makeMap($("#map1"),[c],llOf(c),c.lat!=null?15:13);if(c.publie&&!IS_ADMIN&&sessionStorage.getItem("v"+c.id)!=="1"){try{sessionStorage.setItem("v"+c.id,"1")}catch(e){}sb.rpc("compter_vue",{cid:c.id}).then(()=>{})}}navKey="chantiers"}
-  else if(r==="entreprise"&&CO[a]){app.innerHTML=vCompany(a);const l=chOf(a);const ctr=CO[a].v&&VILLES[CO[a].v]?VILLES[CO[a].v].ll:[31.8,-7.2];fitTo(makeMap($("#map1"),l,ctr,6),l,20);navKey="entreprises"}
-  else if(r==="entreprises"){app.innerHTML=vCompanies()}
+  else if(r==="chantier"){app.innerHTML=vDetail(a);const c=CH.find(x=>x.id==a);if(c&&(c.publie||IS_ADMIN)){loadSocial(c.id);loadEtapes(c.id);makeMap($("#map1"),[c],llOf(c),c.lat!=null?15:13);if(c.publie&&!IS_ADMIN&&sessionStorage.getItem("v"+c.id)!=="1"){try{sessionStorage.setItem("v"+c.id,"1")}catch(e){}sb.rpc("compter_vue",{cid:c.id}).then(()=>{})}}navKey="chantiers"}
+  else if(r==="entreprise"&&CO[a]){app.innerHTML=vCompany(a);loadCoPriv(a);const l=chOf(a);const ctr=CO[a].v&&VILLES[CO[a].v]?VILLES[CO[a].v].ll:[31.8,-7.2];fitTo(makeMap($("#map1"),l,ctr,6),l,20);navKey="entreprises"}
+  else if(r==="entreprises"){app.innerHTML=vCompanies();if($("#cfQ"))filtreCo()}
   else app.innerHTML=vNotFound();
   $$("nav.main a").forEach(x=>{if(x.dataset.r===navKey)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current")});
   if(view!==lastView)window.scrollTo(0,0);
