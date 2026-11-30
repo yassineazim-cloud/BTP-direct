@@ -10,5 +10,5 @@ window.BTP_CONFIG = {
 
   WHATSAPP: "",            // numéro au format international sans + ni espaces, ex. "212612345678"
   LINKEDIN_PROFIL: "",     // lien de votre profil LinkedIn
-  LINKEDIN_PAGE: ""        // lien de la page LinkedIn BTP Direct
+  LINKEDIN_PAGE: "https://www.linkedin.com/company/btpdirectmaroc/"        // lien de la page LinkedIn BTP Direct
 };
