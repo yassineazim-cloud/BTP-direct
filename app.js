@@ -432,6 +432,7 @@ function vDetail(id){
        <div class="prow"><i>Délai</i><span>${esc(c.debut)} → ${esc(c.fin)}</span></div>
       </div>
      </div>`:""}
+     ${canVisuel(c)?`<div class="panel" style="border:2px solid #0a66c2"><h2>Partager sur LinkedIn</h2><p class="muted" style="font-size:14px;margin:0 0 12px">${IS_ADMIN?"Créez l'image LinkedIn de ce chantier, avec le nom du membre qui l'a partagé.":"Votre chantier est publié ! Créez une image aux couleurs de BTP Direct, avec votre nom et votre photo."}</p><button class="btn primary" style="width:100%" onclick="openVisuel(${c.id})">🎨 Créer mon visuel LinkedIn</button></div>`:""}
      <div class="panel"><h2>Suivre ce chantier</h2><p class="muted" style="font-size:14px;margin:0 0 12px">Recevez une alerte à chaque mise à jour (attribution, avancement, livraison).</p>
       <div class="share"><button class="btn" onclick="openAlerte(${c.id})">🔔 Suivre</button><button class="btn" onclick="openShare(${c.id})">Partager</button></div></div>
      <div style="margin-top:16px">${adSlot(true)}</div>
@@ -738,6 +739,7 @@ function vPourVous(){
   const neuf=l.filter(c=>new Date(pubLe(c))>t).length;
   const types=[...new Set([...TYPES,...PUB().map(c=>c.type)])];
   return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Pour vous</div>
+   ${(()=>{const m=PUB().filter(c=>c.raw&&c.raw.auteur_id===MEMBRE.user_id);return m.length?`<div class="panel" style="border:2px solid #0a66c2;margin-top:18px"><h2>🎉 Votre chantier est publié, partagez-le !</h2>${m.slice(0,5).map(c=>`<div class="conc"><div><b>${esc(c.nom)}</b><br><small>${esc(vNom(c.v))}</small></div><a class="btn primary" href="#/chantier/${c.id}" onclick="setTimeout(()=>openVisuel(${c.id}),400)">🎨 Créer mon visuel LinkedIn</a></div>`).join("")}</div>`:""})()}
    <div class="page-h"><div><h1>Pour vous</h1><p>${neuf?`<b>${neuf} nouveau${neuf>1?"x":""} chantier${neuf>1?"s":""}</b> depuis votre dernière visite. `:""}Les chantiers qui correspondent à vos alertes.</p></div></div>
    <details class="panel" ${p.villes.length||p.types.length||p.ao?"":"open"}><summary style="cursor:pointer;font-weight:700">🔔 Mes alertes : ${esc(p.villes.length?p.villes.map(vNom).join(", "):"toutes les villes")} · ${esc(p.types.length?p.types.join(", "):"tous les types")}${p.ao?" · appels d'offres uniquement":""} <span style="color:var(--accent)">(modifier)</span></summary>
     <form id="alForm" onsubmit="saveAlertes(event)" style="margin-top:14px">
@@ -1146,6 +1148,7 @@ function vAdmEdit(id,sigId){
      <div class="field"><label for="eSrcU">Lien <span class="hint">(facultatif)</span></label><input id="eSrcU" type="url" maxlength="1000" value="${esc(srcU||"")}" placeholder="https://"></div>
     </div>
     <div class="field"><label for="eAut">Publié par <span class="hint">(prénom et nom affichés quand la fiche est partagée ; vide = « BTP Direct »)</span></label><input id="eAut" maxlength="120" value="${esc(auteur)}" placeholder="BTP Direct"></div>
+    ${(()=>{const aid=c?r.auteur_id:(s?s.user_id:null);const L=(ADM.mem||[]).filter(m=>m.statut==="valide"||m.user_id===aid);return `<div class="field"><label for="eAutId">Membre qui a partagé ce chantier <span class="hint">(il pourra créer son visuel LinkedIn)</span></label><select id="eAutId"><option value="">Aucun</option>${L.map(m=>`<option value="${esc(m.user_id)}" ${m.user_id===aid?"selected":""}>${esc(m.nom||m.email||"")}${m.societe?" · "+esc(m.societe):""}</option>`).join("")}</select></div>`})()}
 
     <h2>Publication</h2>
     <label class="check"><input type="checkbox" id="ePubl" ${c?(c.publie?"checked":""):"checked"}>Publier la fiche (visible du public${SITE_PUBLIC?"":", une fois le site ouvert"})</label>
@@ -1209,7 +1212,7 @@ async function saveCh(e){
       statut:document.querySelector('input[name="est"]:checked').value,debut:g("#eDeb"),fin:g("#eFin"),
       avancement:Math.max(0,Math.min(100,parseInt($("#eAv").value)||0)),montant:g("#eMt"),marche_public:$("#ePub").checked,
       surface:g("#eSurf"),gabarit:g("#eNiv"),description:g("#eDesc"),source_titre:g("#eSrcT"),source_par:g("#eSrcBy"),
-      source_date:g("#eSrcD"),source_url:g("#eSrcU"),auteur_nom:g("#eAut"),photos:ED.photos,publie:$("#ePubl").checked};
+      source_date:g("#eSrcD"),source_url:g("#eSrcU"),auteur_nom:g("#eAut"),auteur_id:$("#eAutId")?($("#eAutId").value||null):null,photos:ED.photos,publie:$("#ePubl").checked};
     const aoL=g("#eAoL");Object.assign(row,{ao_reference:g("#eAoR"),date_attribution:g("#eAoD"),ao_lien:aoL?(/^https?:\/\//i.test(aoL)?aoL:"https://"+aoL).replace(/^http:/i,"https:"):null});
     if(row.statut==="fini"&&row.avancement<100)row.avancement=100;
     let id=ED.id;
@@ -1538,6 +1541,124 @@ function bienvenue(){
 }
 window.addEventListener("hashchange",route);
 
+/* ---------- Visuel LinkedIn du membre ---------- */
+const canVisuel=c=>!!c&&c.publie&&(IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide"&&c.raw&&c.raw.auteur_id===MEMBRE.user_id));
+function liIdentity(){
+  const u=SESSION&&SESSION.user;if(!u)return null;
+  const id=(u.identities||[]).find(i=>i.provider==="linkedin_oidc");if(!id)return null;
+  const d=id.identity_data||{};
+  return {name:d.name||[d.given_name,d.family_name].filter(Boolean).join(" "),picture:d.picture||d.avatar_url||""};
+}
+async function connectLinkedIn(cid){
+  const {error}=await sb.auth.linkIdentity({provider:"linkedin_oidc",options:{redirectTo:location.origin+location.pathname+"?visuel="+cid}});
+  if(error){console.error(error);toast(IS_ADMIN&&/manual linking/i.test(error.message||"")?"Dans Supabase › Authentication, activez « Allow manual linking », puis réessayez.":"La connexion LinkedIn n'est pas encore disponible. Choisissez une photo à la main.")}
+}
+const VIS={cid:null,photo:null,bg:null,logo:null,name:"",showName:true,showPhoto:true};
+async function imgFrom(src){
+  if(!src)return null;
+  try{
+    if(src instanceof Blob)return await createImageBitmap(src);
+    const u=/^https:\/\/media\.licdn\.com\//.test(src)?"/api/photo?u="+encodeURIComponent(src):src;
+    const r=await fetch(u,{mode:"cors"});if(!r.ok)return null;
+    return await createImageBitmap(await r.blob());
+  }catch(e){console.warn("image",e);return null}
+}
+async function openVisuel(cid){
+  const c=CH.find(x=>x.id===cid);if(!canVisuel(c))return;
+  try{const {data}=await sb.auth.getUser();if(data&&data.user)SESSION={...SESSION,user:data.user}}catch(e){}
+  const li=liIdentity();
+  Object.assign(VIS,{cid,photo:null,bg:null,showName:true,showPhoto:true,
+    name:IS_ADMIN?(c.raw.auteur_nom||""):(li&&li.name)||(MEMBRE&&MEMBRE.nom)||""});
+  openModal(`<h2>Mon visuel LinkedIn</h2><p>Une image aux couleurs de BTP Direct, prête à publier sur LinkedIn.</p>
+   <canvas id="visC" width="1080" height="1350" style="width:100%;max-width:340px;display:block;margin:0 auto 14px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18)"></canvas>
+   <label class="check"><input type="checkbox" id="visN" checked onchange="VIS.showName=this.checked;drawVisuel()">Afficher ${IS_ADMIN?"le":"mon"} nom</label>
+   <div class="field" id="visNF"><input id="visName" maxlength="60" value="${esc(VIS.name)}" oninput="VIS.name=this.value;drawVisuel()" placeholder="Prénom Nom"></div>
+   <label class="check"><input type="checkbox" id="visP" checked onchange="VIS.showPhoto=this.checked;drawVisuel()">Afficher ${IS_ADMIN?"la":"ma"} photo de profil</label>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 16px">
+    ${li&&li.picture?`<button type="button" class="btn" onclick="usePhoto(liIdentity().picture)">Utiliser ma photo LinkedIn</button>`:`<button type="button" class="btn" style="color:#0a66c2;border-color:#0a66c2" onclick="connectLinkedIn(${cid})">in · Connecter mon LinkedIn</button>`}
+    <label class="btn" style="cursor:pointer">Choisir une photo<input type="file" accept="image/*" hidden onchange="if(this.files[0])usePhoto(this.files[0])"></label>
+   </div>
+   <div style="display:grid;gap:8px">
+    <button class="btn primary lg" onclick="dlVisuel()">⬇ Télécharger l'image</button>
+    <button class="btn" onclick="copyPost(${cid})">Copier le texte du post</button>
+   </div>
+   <p class="fine">Publiez ensuite l'image sur LinkedIn avec le texte copié. Votre photo sert seulement à créer l'image : elle n'est pas enregistrée sur le site.</p>`);
+  const [lg,bg]=await Promise.all([imgFrom("logo.webp"),imgFrom(c.photos[0])]);
+  VIS.logo=lg;VIS.bg=bg;
+  if(li&&li.picture)VIS.photo=await imgFrom(li.picture);
+  drawVisuel();
+}
+async function usePhoto(src){toast("Chargement de la photo…");const im=await imgFrom(src);if(!im)return toast("Photo impossible à charger. Choisissez-en une autre.");VIS.photo=im;VIS.showPhoto=true;const p=$("#visP");if(p)p.checked=true;drawVisuel()}
+function drawVisuel(){
+  const cv=$("#visC");if(!cv)return;const c=CH.find(x=>x.id===VIS.cid);if(!c)return;
+  const x=cv.getContext("2d"),W=1080,NAV="#0e3468",GOLD="#f4c430",RED="#e30a23";
+  const F=(w,s,f)=>`${w} ${s}px ${f==="d"?'Archivo, "Arial Narrow", Arial':'Inter, Arial'}, sans-serif`;
+  const rr=(X,Y,w,h,r)=>{x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()};
+  const fit=(t,max)=>{t=String(t||"");if(x.measureText(t).width<=max)return t;while(t.length>1&&x.measureText(t+"…").width>max)t=t.slice(0,-1);return t+"…"};
+  x.clearRect(0,0,W,1350);x.textBaseline="alphabetic";
+  // haut : photo ou illustration
+  x.save();x.beginPath();x.rect(0,0,W,770);x.clip();
+  if(VIS.bg){const b=VIS.bg,s=Math.max(W/b.width,770/b.height);x.drawImage(b,(W-b.width*s)/2,(770-b.height*s)/2,b.width*s,b.height*s);
+    let g=x.createLinearGradient(0,0,0,220);g.addColorStop(0,"rgba(0,0,0,.35)");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,W,220)}
+  else{let g=x.createLinearGradient(0,0,0,770);[[0,"#4b6a8f"],[.45,"#8ea6b4"],[.62,"#a9b89c"],[.75,"#3a3a3a"],[1,"#1d1d1d"]].forEach(a=>g.addColorStop(a[0],a[1]));x.fillStyle=g;x.fillRect(0,0,W,770);
+    x.fillStyle="#d9ad2a";x.fillRect(132,92,10,460);x.fillRect(132,90,480,9);
+    [[200,385,200],[370,305,280],[540,225,360],[708,385,200]].forEach(([bx,by,bh])=>{x.fillStyle="#b9b2a6";x.fillRect(bx,by,138,bh);x.fillStyle="#555d70";for(let wy=by+15;wy<by+bh-40;wy+=40)x.fillRect(bx+16,wy,106,18)})}
+  let g=x.createLinearGradient(0,410,0,770);g.addColorStop(0,"rgba(10,15,25,0)");g.addColorStop(1,"rgba(10,15,25,.88)");x.fillStyle=g;x.fillRect(0,410,W,360);
+  x.restore();
+  // logo
+  x.save();x.beginPath();x.arc(110,110,76,0,7);x.fillStyle="#fff";x.fill();x.lineWidth=5;x.strokeStyle=NAV;x.stroke();x.clip();if(VIS.logo)x.drawImage(VIS.logo,40,40,140,140);x.restore();
+  // pastilles
+  const pill=(t,y,bg)=>{x.font=F(800,25,"d");const w=x.measureText(t).width+40;rr(1040-w,y,w,46,23);x.fillStyle=bg;x.fill();x.fillStyle="#fff";x.fillText(t,1060-w,y+32)};
+  pill("INFO CHANTIER",48,RED);pill((STATUTS[c.st]?STATUTS[c.st].l:"").toUpperCase(),108,c.st==="fini"?"#2f7d4f":c.st==="ao"?"#d19a12":RED);
+  // titre (3 lignes max) et ville
+  x.font=F(800,62,"d");const words=String(c.nom).split(/\s+/),lines=[];let cur="";
+  words.forEach(w=>{const t=cur?cur+" "+w:w;if(x.measureText(t).width>956&&cur){lines.push(cur);cur=w}else cur=t});if(cur)lines.push(cur);
+  if(lines.length>3){lines.length=3;lines[2]=fit(lines[2]+" …",956)}
+  x.save();x.shadowColor="rgba(0,0,0,.45)";x.shadowBlur=12;x.shadowOffsetY=3;x.fillStyle="#fff";
+  lines.forEach((l,i)=>x.fillText(l,62,675-(lines.length-1-i)*67-14));x.restore();
+  x.fillStyle=GOLD;x.beginPath();x.moveTo(79,742);x.bezierCurveTo(60,718,62,700,62,697);x.arc(79,697,17,Math.PI,0);x.bezierCurveTo(96,700,98,718,79,742);x.fill();
+  x.fillStyle=NAV;x.beginPath();x.arc(79,697,6,0,7);x.fill();
+  x.font=F(600,34);x.fillStyle="#fff";x.fillText(fit([c.q,vNom(c.v)].filter(Boolean).reverse().join(", "),900),110,722);
+  // bande chantier
+  x.fillStyle="#1a1a1a";x.fillRect(0,770,W,26);x.fillStyle=GOLD;for(let i=-30;i<W+30;i+=44){x.beginPath();x.moveTo(i,796);x.lineTo(i+22,796);x.lineTo(i+48,770);x.lineTo(i+26,770);x.fill()}
+  // informations
+  x.fillStyle=NAV;x.fillRect(0,796,W,330);
+  const who=r=>{const i=c.ints.find(a=>a[0]===r);return i&&CO[i[1]]?CO[i[1]].n:""};
+  const delai=c.st==="fini"?(c.fin!=="n.c."?"Livré "+c.fin:""):[c.debut!=="n.c."?c.debut:"",c.fin!=="n.c."?c.fin:""].filter(Boolean).join(" → ");
+  const items=[["Maître d'ouvrage",who("Maître d'ouvrage")],["Architecte",who("Architecte")],["BET",who("Bureau d'études")],["Entreprise",who("Entreprise générale")],["Montant",c.montant!=="n.c."?c.montant:""],["Délai",delai]].filter(i=>i[1]).slice(0,6);
+  items.forEach(([l,v],i)=>{const X=60+(i%2)*508,Y=826+Math.floor(i/2)*98;x.fillStyle=GOLD;x.fillRect(X,Y,5,72);
+    x.font=F(700,21);x.fillText(l.toUpperCase(),X+25,Y+22);x.fillStyle="#fff";x.font=F(600,30);x.fillText(fit(v,420),X+25,Y+58)});
+  // bande membre
+  x.fillStyle="#fff";x.fillRect(0,1126,W,110);
+  const nm=VIS.name.trim();let tx=60;
+  if(VIS.showName&&nm){
+    if(VIS.showPhoto){x.save();x.beginPath();x.arc(102,1181,40,0,7);x.closePath();
+      if(VIS.photo){x.clip();const p=VIS.photo,s=Math.max(80/p.width,80/p.height);x.drawImage(p,102-p.width*s/2,1181-p.height*s/2,p.width*s,p.height*s)}
+      else{x.fillStyle=NAV;x.fill();x.fillStyle="#fff";x.font=F(800,28,"d");x.textAlign="center";x.fillText(nm.split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase(),102,1191);x.textAlign="left"}
+      x.restore();x.beginPath();x.arc(102,1181,42,0,7);x.lineWidth=4;x.strokeStyle=GOLD;x.stroke();tx=160}
+    x.fillStyle="#5d6975";x.font=F(600,20);x.fillText("Chantier partagé par",tx,1166);
+    x.fillStyle=NAV;x.font=F(800,34,"d");x.fillText(fit(nm,600-tx+60),tx,1206);
+  }else{x.fillStyle=NAV;x.font=F(800,30,"d");x.fillText("Partagé par un membre",60,1192)}
+  x.font=F(700,20);const bw=Math.max(x.measureText("Membre de la communauté").width,x.measureText("BTP Direct").width)+90;
+  rr(1020-bw,1146,bw,70,35);x.fillStyle=NAV;x.fill();x.beginPath();x.arc(1020-bw+34,1181,20,0,7);x.fillStyle=GOLD;x.fill();
+  x.strokeStyle=NAV;x.lineWidth=4;x.beginPath();x.moveTo(1020-bw+25,1182);x.lineTo(1020-bw+32,1189);x.lineTo(1020-bw+44,1174);x.stroke();
+  x.fillStyle="#fff";x.fillText("Membre de la communauté",1020-bw+66,1176);x.fillText("BTP Direct",1020-bw+66,1200);
+  // pied
+  x.fillStyle=RED;x.fillRect(0,1236,W,114);x.fillStyle="#fff";x.font=F(800,33,"d");x.fillText("L'actualité des chantiers au Maroc",60,1305);
+  x.font=F(700,25);x.textAlign="right";x.fillText("Rejoignez BTP Direct",1020,1303);x.textAlign="left";
+  const nf=$("#visNF");if(nf)nf.hidden=!VIS.showName;
+}
+function dlVisuel(){
+  const cv=$("#visC"),c=CH.find(x=>x.id===VIS.cid);if(!cv||!c)return;
+  try{cv.toBlob(b=>{if(!b)return toast("Téléchargement impossible sur cet appareil.");const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`btp-direct-${slugify(c.nom)}.png`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast("Image téléchargée")},"image/png")}
+  catch(e){console.error(e);toast("La photo du chantier bloque le téléchargement. Réessayez sans photo.")}
+}
+async function copyPost(cid){
+  const c=CH.find(x=>x.id===cid);if(!c)return;
+  const t=`🏗️ ${c.nom} · ${vNom(c.v)}\n\nJ'ai partagé ce chantier sur BTP Direct, la communauté du BTP, de la construction et de l'architecture au Maroc.\n\n👉 Découvrez qui le construit : ${shareUrl(c.id)}\n\n#BTP #Construction #Maroc #${slugify(vNom(c.v)).replace(/-/g,"")}`;
+  try{await navigator.clipboard.writeText(t);toast("Texte copié : collez-le dans votre post LinkedIn")}catch(e){openModal(`<h2>Texte du post</h2><textarea style="width:100%;min-height:220px" readonly>${esc(t)}</textarea>`)}
+}
+
 /* ---------- Démarrage ---------- */
 (async function init(){
   $("#yr").textContent=new Date().getFullYear();
@@ -1556,6 +1677,8 @@ window.addEventListener("hashchange",route);
     await checkAdmin();await refresh();
   }catch(e){console.error(e);$("#app").innerHTML=vSetup("Connexion à la base impossible : "+esc(e.message||e)+". Vérifiez que le script d'installation a bien été lancé dans Supabase.");return}
   READY=true;
+  const visQ=new URLSearchParams(location.search).get("visuel"),liErr=/error_description=([^&]+)/.exec(location.hash);
+  if(visQ){history.replaceState(null,"",location.pathname+"#/chantier/"+(+visQ||""));route();if(liErr)toast("LinkedIn n'a pas pu être connecté : "+decodeURIComponent(liErr[1].replace(/\+/g," ")));else setTimeout(()=>openVisuel(+visQ),300);return}
   if(/access_token|type=recovery/.test(location.hash))history.replaceState(null,"",location.pathname+(IS_ADMIN?"#/admin":"#/"));
   route();
 })();
