@@ -81,12 +81,14 @@ function scene(seed,v){
 const imgOr=(url,seed,v,alt="")=>url?`<img src="${esc(url)}" alt="${esc(alt)}" loading="lazy" onerror="this.onerror=null;this.outerHTML=scene(${+seed||1},${+v||0})">`:scene(seed,v);
 
 /* ---------- Chargement des données ---------- */
+/* Ordre des chantiers : rang choisi par l'administrateur (le plus grand en haut), sinon le plus récent */
+const rangCmp=(a,b)=>((b.rang??-1e15)-(a.rang??-1e15))||(new Date(b.created)-new Date(a.created));
 function mapChantier(r){
   return {id:r.id,nom:r.nom,type:r.type,v:r.ville_id,q:r.quartier||"",lat:r.lat,lng:r.lng,st:r.statut,debut:r.debut||"n.c.",fin:r.fin||"n.c.",
     av:r.avancement||0,montant:r.montant||"n.c.",pub:r.marche_public,surf:r.surface||"n.c.",niv:r.gabarit||"n.c.",desc:r.description||"",
     src:{t:r.source_titre||"",by:r.source_par||"",d:r.source_date||"",url:r.source_url||""},
     ints:(r.chantier_intervenants||[]).sort((a,b)=>a.ordre-b.ordre).map(i=>[i.role,i.intervenant_id]).filter(i=>CO[i[1]]),
-    photos:r.photos||[],vues:r.vues||0,publie:r.publie,created:r.created_at,updated:r.updated_at,seed:r.id,raw:r};
+    photos:r.photos||[],vues:r.vues||0,publie:r.publie,rang:r.rang,created:r.created_at,updated:r.updated_at,seed:r.id,raw:r};
 }
 async function loadAll(){
   const [rg,v,i,c]=await Promise.all([
@@ -99,7 +101,7 @@ async function loadAll(){
   SITE_PUBLIC=!!(rg.data&&rg.data.site_public);
   VILLES={};v.data.forEach(x=>VILLES[x.id]={n:x.nom,r:x.region,ll:[x.lat,x.lng],z:x.zoom,o:x.ordre});
   CO={};i.data.forEach(x=>CO[x.id]={n:x.nom,k:x.categorie,v:x.ville_id,col:x.couleur,ver:x.verifie,since:x.depuis,eff:x.effectif,d:x.description,logo:x.logo||"",site:x.site||"",li:x.linkedin||"",spec:x.specialites||"",real:x.realisations||"",raw:x});
-  CH=c.data.map(mapChantier);
+  CH=c.data.map(mapChantier).sort(rangCmp);
   await Promise.all([loadCounts(),loadPubs()]);
 }
 /* Compteurs J'aime / commentaires pour les cartes */
@@ -340,7 +342,7 @@ function bindList(cityKey){
   const draw=()=>{
     maps.forEach(m=>m.remove());maps=[];
     let l=PUB().filter(c=>(!cityKey||c.v===cityKey)&&(!F.types.size||F.types.has(c.type))&&(!F.st.size||F.st.has(c.st))&&(!$("#fMont").checked||c.pub)&&matchQ(c,F.q));
-    l.sort((a,b)=>F.tri==="vues"?b.vues-a.vues:F.tri==="av"?b.av-a.av:new Date(b.created)-new Date(a.created));
+    l.sort((a,b)=>F.tri==="vues"?b.vues-a.vues:F.tri==="av"?b.av-a.av:rangCmp(a,b));
     $("#nres").textContent=l.length;
     const r=$("#res");
     if(!l.length){r.innerHTML=emptyBox("Aucun chantier ne correspond pour le moment.");return}
@@ -445,7 +447,7 @@ function vCompany(id){
   const list=chOf(id);
   const roles=[...new Set(list.flatMap(c=>c.ints.filter(i=>i[1]===id).map(i=>i[0])))];
   const villes=[...new Set(list.map(c=>vNom(c.v)))];
-  return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › <a href="#/entreprises">Entreprises</a> › ${esc(co.n)}</div>
+  return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › <a href="#/entreprises">Annuaire</a> › ${esc(co.n)}</div>
    <div class="co-h">${coLogo(id)}<div><h1>${esc(co.n)} ${co.ver?`<span class="ver">${verI}Profil vérifié</span>`:""}</h1>
     <div class="meta"><span>${esc(co.k)}</span>${co.v&&VILLES[co.v]?`<span>Siège : ${esc(vNom(co.v))}</span>`:""}${co.since?`<span>Depuis ${esc(co.since)}</span>`:""}${co.eff?`<span>${esc(co.eff)} salariés</span>`:""}</div>
     ${co.spec?`<p style="margin:8px 0 0">${esc(co.spec)}</p>`:""}
@@ -483,7 +485,7 @@ function vCompanies(){
   const cats=[...ROLES,...new Set(ids.map(id=>CO[id].k).filter(k=>!ROLES.includes(k)))];
   const groups=cats.map(r=>[r,ids.filter(id=>CO[id].k===r)]).filter(g=>g[1].length);
   const plural=r=>r.startsWith("Maître d'ouvrage")?r.replace("Maître","Maîtres"):r.replace(/^(\S+)/,"$1s").replace("Bureaus","Bureaux");
-  return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Entreprises</div>
+  return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Annuaire</div>
    <div class="page-h"><div><h1>Annuaire des entreprises</h1><p>Maîtres d'ouvrage, architectes, bureaux d'études, entreprises : chaque société a son profil, ses références et ses chantiers.</p></div></div>
    ${groups.length?`<div class="co-filtres"><input id="cfQ" type="search" placeholder="Rechercher une société, une spécialité…" oninput="filtreCo()"><select id="cfK" onchange="filtreCo()"><option value="">Tous les métiers</option>${groups.map(([r])=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select><select id="cfV" onchange="filtreCo()"><option value="">Toutes les villes</option>${Object.entries(VILLES).filter(([k])=>ids.some(id=>CO[id].v===k)).map(([k,c])=>`<option value="${k}">${esc(c.n)}</option>`).join("")}</select></div><p class="muted" id="cfN" style="font-size:13.5px"></p>`:""}
    ${groups.length?groups.map(([r,ids])=>`<div class="co-grp"><h2 style="font-size:19px;margin:22px 0 12px">${esc(plural(r))}</h2><div class="co-list">${ids.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}" data-k="${esc(CO[id].k)}" data-v="${esc(CO[id].v||"")}" data-n="${esc(norm([CO[id].n,CO[id].spec,CO[id].real].join(" ")))}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${CO[id].v&&VILLES[CO[id].v]?esc(vNom(CO[id].v))+" · ":""}${n(id)} chantier${n(id)>1?"s":""}</small></div></a>`).join("")}</div></div>`).join(""):'<div class="empty">Les entreprises apparaîtront ici dès la publication des premiers chantiers.</div>'}
@@ -1011,13 +1013,36 @@ async function sigEtat(id,etat){const {error}=await sb.from("signalements").upda
 /* Liste des chantiers */
 function vAdmCh(){
   return `<div class="wrap">${admTabs("chantiers")}
-   ${CH.length?`<div class="toolbar"><span class="muted">${CH.length} chantier${CH.length>1?"s":""} (publiés et brouillons).</span><button class="btn primary" onclick="exportCh()">Télécharger tous les chantiers (Excel)</button></div>`:""}
-   ${CH.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th>Chantier</th><th class="hide-sm">Ville</th><th class="hide-sm">Statut</th><th>Visible</th><th class="hide-sm">Vues</th><th></th></tr></thead><tbody>
-   ${CH.map(c=>`<tr><td><a href="#/chantier/${c.id}" style="font-weight:600;text-decoration:none">${esc(c.nom)}</a><br><small class="muted">${esc(c.type)} · ${c.photos.length} photo(s) · ${c.ints.length} intervenant(s)</small></td><td class="hide-sm">${esc(vNom(c.v))}</td><td class="hide-sm">${badge(c.st)}</td>
+   ${CH.length?`<div class="toolbar"><span class="muted">${CH.length} chantier${CH.length>1?"s":""} (publiés et brouillons). Glissez ⠿ ou utilisez ↑ ↓ pour choisir l'ordre d'affichage sur le site : le premier de la liste s'affiche en premier.</span><button class="btn primary" onclick="exportCh()">Télécharger tous les chantiers (Excel)</button></div>`:""}
+   ${CH.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th style="width:84px">Ordre</th><th>Chantier</th><th class="hide-sm">Ville</th><th class="hide-sm">Statut</th><th>Visible</th><th class="hide-sm">Vues</th><th></th></tr></thead><tbody>
+   ${CH.map((c,i)=>`<tr draggable="true" data-id="${c.id}" ondragstart="chDrag(event)" ondragover="chOver(event)" ondragleave="this.classList.remove('drag-over')" ondrop="chDrop(event)" ondragend="chEnd()"><td><div class="ord"><span class="grip" title="Glisser pour déplacer">⠿</span><button type="button" onclick="chMove(${c.id},-1)" ${i===0?"disabled":""} aria-label="Monter">↑</button><button type="button" onclick="chMove(${c.id},1)" ${i===CH.length-1?"disabled":""} aria-label="Descendre">↓</button></div></td><td><a href="#/chantier/${c.id}" style="font-weight:600;text-decoration:none">${esc(c.nom)}</a><br><small class="muted">${esc(c.type)} · ${c.photos.length} photo(s) · ${c.ints.length} intervenant(s)</small></td><td class="hide-sm">${esc(vNom(c.v))}</td><td class="hide-sm">${badge(c.st)}</td>
     <td><label class="opt" style="padding:0"><input type="checkbox" ${c.publie?"checked":""} onchange="togglePub(${c.id},this.checked)">${c.publie?"Publié":"Brouillon"}</label></td><td class="hide-sm">${fmt(c.vues)}</td>
     <td><div class="acts">${c.publie?`<button class="btn" onclick="openConcernes(${c.id})" title="Membres dont les alertes correspondent">Prévenir (${(ADM.mem||[]).filter(m=>m.statut==="valide"&&matchAlerte(c,alertePrefs(m))).length})</button>`:""}<a class="btn" href="#/admin/edit/${c.id}">Modifier</a><button class="btn" onclick="delCh(${c.id},this)">Supprimer</button></div></td></tr>`).join("")}
    </tbody></table></div>`:`<div class="empty">Aucun chantier pour le moment.<br><a href="#/admin/edit/nouveau" style="color:var(--accent);font-weight:600">Ajouter votre premier chantier</a></div>`}
   </div>`;
+}
+/* Classement manuel */
+let CH_DRAG=null;
+function chDrag(e){CH_DRAG=+e.currentTarget.dataset.id;e.currentTarget.classList.add("drag-on");e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",String(CH_DRAG))}catch(x){}}
+function chOver(e){if(CH_DRAG==null)return;e.preventDefault();e.currentTarget.classList.add("drag-over")}
+function chEnd(){CH_DRAG=null;$$("tr.drag-on,tr.drag-over").forEach(t=>t.classList.remove("drag-on","drag-over"))}
+function chDrop(e){
+  e.preventDefault();const to=+e.currentTarget.dataset.id,from=CH_DRAG;chEnd();
+  if(from==null||from===to)return;
+  const a=CH.findIndex(c=>c.id===from),b=CH.findIndex(c=>c.id===to);
+  const [x]=CH.splice(a,1);CH.splice(b,0,x);saveOrdre();
+}
+function chMove(id,d){
+  const i=CH.findIndex(c=>c.id===id),j=i+d;if(i<0||j<0||j>=CH.length)return;
+  [CH[i],CH[j]]=[CH[j],CH[i]];saveOrdre();
+}
+async function saveOrdre(){
+  const ids=CH.map(c=>c.id);
+  CH.forEach((c,k)=>c.rang=ids.length-k);
+  route();
+  const {error}=await sb.rpc("ordonner_chantiers",{liste:ids});
+  if(error){console.error(error);toast(/function|schema cache|does not exist/i.test(error.message||"")?"Collez d'abord le texte « 11-ordre-chantiers.sql » dans Supabase.":"L'ordre n'a pas pu être enregistré : "+error.message);await refresh();route();return}
+  toast("Ordre enregistré");
 }
 async function togglePub(id,v){const {error}=await sb.from("chantiers").update({publie:v}).eq("id",id);if(error)return toast("Erreur : "+error.message);await refresh();route();toast(v?"Chantier publié":"Chantier repassé en brouillon")}
 async function delCh(id,btn){
