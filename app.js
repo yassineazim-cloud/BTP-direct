@@ -13,7 +13,7 @@ const SOURCES=["Panneau de chantier photographié","Photo du panneau envoyée pa
 const PALETTE=["#0e3468","#2f7d4f","#b5562b","#6b4fa0","#a3191f","#8a5a00","#3b6e8f","#4a4f55","#c27b00","#1d6f6a","#33507a","#9a3d64","#2a5f9e","#6d5a3c"];
 
 /* ---------- État ---------- */
-let sb=null, SESSION=null, IS_ADMIN=false, SITE_PUBLIC=false, READY=false;
+let sb=null, SESSION=null, IS_ADMIN=false, SITE_PUBLIC=false, PUBS_ON=false, READY=false;
 let VILLES={}, CO={}, CH=[];
 let ADM={sig:[],dem:[],ins:[],mem:[]};
 const PROFILS=["Entreprise générale / BTP","Architecte","Bureau d'études","Bureau de contrôle","Promoteur / maître d'ouvrage","Fournisseur / fabricant","Sous-traitant / artisan","Loueur de matériel","Particulier","Étudiant","Autre"];
@@ -99,6 +99,8 @@ async function loadAll(){
   ]);
   const err=rg.error||v.error||i.error||c.error; if(err)throw err;
   SITE_PUBLIC=!!(rg.data&&rg.data.site_public);
+  try{const {data,error}=await sb.from("reglages").select("pubs_visibles").eq("id",1).maybeSingle();PUBS_ON=!error&&!!(data&&data.pubs_visibles)}catch(e){PUBS_ON=false}
+  const fp=document.getElementById("ftPub");if(fp)fp.style.display=PUBS_ON?"":"none";
   VILLES={};[...v.data].sort((a,b)=>a.nom.localeCompare(b.nom,"fr")).forEach(x=>VILLES[x.id]={n:x.nom,r:x.region,ll:[x.lat,x.lng],z:x.zoom,o:x.ordre});
   CO={};i.data.forEach(x=>CO[x.id]={n:x.nom,k:x.categorie,v:x.ville_id,col:x.couleur,ver:x.verifie,since:x.depuis,eff:x.effectif,d:x.description,logo:x.logo||"",site:x.site||"",li:x.linkedin||"",spec:x.specialites||"",real:x.realisations||"",masque:!!x.masque,raw:x});
   CH=c.data.map(mapChantier).sort(rangCmp);
@@ -214,7 +216,7 @@ function card(c,soc){
    <div class="loc">${pin}${esc(c.q)}${c.q?", ":""}${esc(vNom(c.v))}</div>
    <div class="card-f"><span>${c.montant!=="n.c."?"<b>"+esc(c.montant)+"</b>":"Montant n.c."}</span><span>${esc(ago(c.updated))}</span></div>${soc?cardBar(c):""}</div></a>`;
 }
-function adSlot(side){return pubBanner(side?"cote":"accueil",null,side)}
+function adSlot(side){return PUBS_ON?pubBanner(side?"cote":"accueil",null,side):""}
 /* ---------- Bannières publicitaires ---------- */
 const EMPS={haut:["Accueil · grande bannière en haut","1200 × 250 px"],accueil:["Accueil · au milieu des chantiers","1200 × 200 px"],liste:["Liste des chantiers · toutes les 6 fiches","1200 × 200 px"],
   ville:["Page d'une ville","1200 × 200 px"],cote:["Colonne de côté (liste et fiche chantier)","600 × 500 px"],bas:["Bas de page · toutes les pages","1200 × 200 px"]};
@@ -232,7 +234,7 @@ function pubBanner(emp,v,side){
   return `<a class="pubb pubb-${emp}" href="${esc(u||"#/")}" ${u?'target="_blank" rel="noopener sponsored"':""} onclick="pubClic(${+p.id})${u?"":";return false"}"><span class="lbl">Publicité</span><img src="${esc(p.image)}" alt="${esc(p.annonceur)}" loading="lazy"></a>`;
 }
 function pubClic(id){if(!IS_ADMIN)sb.rpc("pub_clic",{pid:id}).then(()=>{},()=>{})}
-function drawPubBas(show){const el=$("#pubBas");if(el)el.innerHTML=show?`<div class="wrap">${pubBanner("bas")}</div>`:""}
+function drawPubBas(show){const el=$("#pubBas");if(el)el.innerHTML=show&&PUBS_ON?`<div class="wrap">${pubBanner("bas")}</div>`:""}
 function ctaBlock(){
   const wa=waLink("Bonjour BTP Direct, je vous signale un chantier :");
   return `<div class="cta"><div><h2>Vous passez devant un chantier ? Signalez-le.</h2><p>Une photo du panneau suffit. Notre équipe vérifie les informations et publie la fiche, avec votre nom si vous le souhaitez.</p>
@@ -278,7 +280,7 @@ function vHome(){
     </div>
   </div></section>
 
-  <section class="blk" style="padding-bottom:0"><div class="wrap">${pubBanner("haut")}</div></section>
+  ${PUBS_ON?`<section class="blk" style="padding-bottom:0"><div class="wrap">${pubBanner("haut")}</div></section>`:""}
 
   <section class="blk"><div class="wrap">
     <div class="sec-h"><div><h2>La carte des chantiers</h2><p>Cliquez sur un point pour ouvrir la fiche.</p></div><a class="more" href="#/chantiers">Voir la liste complète →</a></div>
@@ -287,9 +289,9 @@ function vHome(){
 
   <section class="blk" style="padding-top:0"><div class="wrap">
     <div class="sec-h"><div><h2>Derniers chantiers ajoutés</h2><p>Vérifiés par l'équipe avant publication.</p></div><a class="more" href="#/chantiers">Tous les chantiers →</a></div>
-    ${latest.length?`<div class="grid">${latest.slice(0,4).map(cardHome).join("")}</div>
+    ${latest.length?(PUBS_ON?`<div class="grid">${latest.slice(0,4).map(cardHome).join("")}</div>
     <div style="margin:22px 0">${adSlot()}</div>
-    ${latest.length>4?`<div class="grid">${latest.slice(4,8).map(cardHome).join("")}</div>`:""}`:emptyBox("Les premiers chantiers arrivent très bientôt.")}
+    ${latest.length>4?`<div class="grid">${latest.slice(4,8).map(cardHome).join("")}</div>`:""}`:`<div class="grid">${latest.slice(0,8).map(cardHome).join("")}</div>`):emptyBox("Les premiers chantiers arrivent très bientôt.")}
   </div></section>
 
   ${mpListe().length?`<section class="blk" style="padding-top:0"><div class="wrap">
@@ -319,14 +321,14 @@ function vList(cityKey){
    <div class="crumbs"><a href="#/">Accueil</a> › ${city?`<a href="#/villes">Villes</a> › ${esc(city.n)}`:"Tous les chantiers"}</div>
    <div class="page-h"><div><h1>${city?"Chantiers à "+esc(city.n):"Tous les chantiers"}</h1><p>${city?esc(city.r)+" · ":""}<span id="nres">${base.length}</span> chantiers référencés${F.q?` · recherche « ${esc(F.q)} » <a href="#/" onclick="F.q='';route();return false" style="color:var(--accent)">effacer</a>`:""}</p></div>
     ${city?`<select class="btn" onchange="location.hash='#/ville/'+this.value" aria-label="Changer de ville">${Object.entries(VILLES).map(([k,c])=>`<option value="${k}" ${k===cityKey?"selected":""}>${esc(c.n)}</option>`).join("")}</select>`:""}</div>
-   ${city?`<div style="margin:0 0 20px">${pubBanner("ville",cityKey)}</div>`:""}
+   ${city&&PUBS_ON?`<div style="margin:0 0 20px">${pubBanner("ville",cityKey)}</div>`:""}
    <div class="layout">
     <aside class="filters">
      <h3>Statut</h3>${Object.entries(STATUTS).map(([k,s])=>`<label class="opt"><input type="checkbox" data-f="st" value="${k}" ${F.st.has(k)?"checked":""}><span class="badge ${s.c}">${s.l}</span><span class="c">${cnt("st",k)}</span></label>`).join("")}
      <h3>Type de chantier</h3>${TYPES.filter(t=>cnt("type",t)||F.types.has(t)).map(t=>`<label class="opt"><input type="checkbox" data-f="types" value="${esc(t)}" ${F.types.has(t)?"checked":""}>${esc(t)}<span class="c">${cnt("type",t)}</span></label>`).join("")||'<p class="muted" style="font-size:13px;margin:0">Aucun chantier pour le moment.</p>'}
      ${!city?`<h3>Ville</h3><select onchange="if(this.value)location.hash='#/ville/'+this.value"><option value="">Toutes les villes</option>${Object.entries(VILLES).map(([k,c])=>`<option value="${k}">${esc(c.n)}</option>`).join("")}</select>`:""}
      <h3>Montant</h3><label class="opt"><input type="checkbox" id="fMont">Marchés publics uniquement</label>
-     <div style="margin-top:16px">${adSlot(true)}</div>
+     ${PUBS_ON?`<div style="margin-top:16px">${adSlot(true)}</div>`:""}
     </aside>
     <div>
      <div class="toolbar">
@@ -349,7 +351,7 @@ function bindList(cityKey){
     if(F.view==="carte"){r.innerHTML=`<div class="mapbox"><div class="map" id="map2" style="height:560px"></div>${legend}</div>`;
       fitTo(makeMap($("#map2"),l,city?city.ll:[32.4,-6.6],city?city.z:6),l);}
     else{const hasPub=PUBS.some(p=>p.emplacement==="liste"&&pubLive(p));
-      r.innerHTML=`<div class="grid">${l.map((c,i)=>card(c)+((i+1)%6===0&&i<l.length-1&&(hasPub||i===5)?`<div class="pub-row">${pubBanner("liste")}</div>`:"")).join("")}</div>`;}
+      r.innerHTML=`<div class="grid">${l.map((c,i)=>card(c)+(PUBS_ON&&(i+1)%6===0&&i<l.length-1&&(hasPub||i===5)?`<div class="pub-row">${pubBanner("liste")}</div>`:"")).join("")}</div>`;}
   };
   $$(".filters input[data-f]").forEach(i=>i.onchange=()=>{const s=F[i.dataset.f];i.checked?s.add(i.value):s.delete(i.value);draw()});
   $("#fMont").onchange=draw;
@@ -435,7 +437,7 @@ function vDetail(id){
      ${canVisuel(c)?`<div class="panel" style="border:2px solid #0a66c2"><h2>Partager sur LinkedIn</h2><p class="muted" style="font-size:14px;margin:0 0 12px">${IS_ADMIN?"Créez l'image LinkedIn de ce chantier, avec le nom du membre qui l'a partagé.":"Votre chantier est publié ! Créez une image aux couleurs de BTP Direct, avec votre nom et votre photo."}</p><button class="btn primary" style="width:100%" onclick="openVisuel(${c.id})">🎨 Créer mon visuel LinkedIn</button></div>`:""}
      <div class="panel"><h2>Suivre ce chantier</h2><p class="muted" style="font-size:14px;margin:0 0 12px">Recevez une alerte à chaque mise à jour (attribution, avancement, livraison).</p>
       <div class="share"><button class="btn" onclick="openAlerte(${c.id})">🔔 Suivre</button><button class="btn" onclick="openShare(${c.id})">Partager</button></div></div>
-     <div style="margin-top:16px">${adSlot(true)}</div>
+     ${PUBS_ON?`<div style="margin-top:16px">${adSlot(true)}</div>`:""}
     </aside>
    </div>
    ${similar.length?`<section class="blk"><div class="sec-h"><h2>Chantiers similaires</h2></div><div class="grid">${similar.map(card).join("")}</div></section>`:""}
@@ -1015,7 +1017,7 @@ async function logout(){await sb.auth.signOut();SESSION=null;IS_ADMIN=false;MEMB
 
 function admTabs(cur){
   const nS=ADM.sig.filter(s=>s.etat==="nouveau").length, nD=ADM.dem.filter(d=>!d.traite).length;
-  const t=[["signalements","Signalements",nS],["chantiers","Chantiers",0],["demandes","Demandes",nD],["entreprises","Entreprises",0],["inscrits","Inscrits",(ADM.mem||[]).filter(x=>x.statut==="attente").length],["publicites","Publicités",0],["reglages","Réglages",0]];
+  const t=[["signalements","Signalements",nS],["chantiers","Chantiers",0],["demandes","Demandes",nD],["entreprises","Entreprises",0],["inscrits","Inscrits",(ADM.mem||[]).filter(x=>x.statut==="attente").length],["contributeurs","Contributeurs",0],["publicites","Publicités",0],["reglages","Réglages",0]];
   return `<div class="crumbs"><a href="#/">Accueil</a> › Modération</div>
    <div class="page-h"><div><h1>Espace équipe</h1><p>Connecté : ${esc(SESSION.user.email)} · <a href="#/" onclick="logout();return false" style="color:var(--accent)">Se déconnecter</a></p></div><a class="btn primary" href="#/admin/edit/nouveau">+ Nouveau chantier</a></div>
    <div class="tabs">${t.map(([k,l,n])=>`<a href="#/admin/${k}" ${k===cur?'aria-current="page"':""}>${l}${n?`<span class="n">${n}</span>`:""}</a>`).join("")}</div>`;
@@ -1049,7 +1051,7 @@ function vAdmCh(){
   return `<div class="wrap">${admTabs("chantiers")}
    ${CH.length?`<div class="toolbar"><span class="muted">${CH.length} chantier${CH.length>1?"s":""} (publiés et brouillons). Glissez ⠿ ou utilisez ↑ ↓ pour choisir l'ordre d'affichage sur le site : le premier de la liste s'affiche en premier.</span><button class="btn primary" onclick="exportCh()">Télécharger tous les chantiers (Excel)</button></div>`:""}
    ${CH.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th style="width:84px">Ordre</th><th>Chantier</th><th class="hide-sm">Ville</th><th class="hide-sm">Statut</th><th>Visible</th><th class="hide-sm">Vues</th><th></th></tr></thead><tbody>
-   ${CH.map((c,i)=>`<tr draggable="true" data-id="${c.id}" ondragstart="chDrag(event)" ondragover="chOver(event)" ondragleave="this.classList.remove('drag-over')" ondrop="chDrop(event)" ondragend="chEnd()"><td><div class="ord"><span class="grip" title="Glisser pour déplacer">⠿</span><button type="button" onclick="chMove(${c.id},-1)" ${i===0?"disabled":""} aria-label="Monter">↑</button><button type="button" onclick="chMove(${c.id},1)" ${i===CH.length-1?"disabled":""} aria-label="Descendre">↓</button></div></td><td><a href="#/chantier/${c.id}" style="font-weight:600;text-decoration:none">${esc(c.nom)}</a><br><small class="muted">${esc(c.type)} · ${c.photos.length} photo(s) · ${c.ints.length} intervenant(s)</small></td><td class="hide-sm">${esc(vNom(c.v))}</td><td class="hide-sm">${badge(c.st)}</td>
+   ${CH.map((c,i)=>`<tr draggable="true" data-id="${c.id}" ondragstart="chDrag(event)" ondragover="chOver(event)" ondragleave="this.classList.remove('drag-over')" ondrop="chDrop(event)" ondragend="chEnd()"><td><div class="ord"><span class="grip" title="Glisser pour déplacer">⠿</span><button type="button" onclick="chMove(${c.id},-1)" ${i===0?"disabled":""} aria-label="Monter">↑</button><button type="button" onclick="chMove(${c.id},1)" ${i===CH.length-1?"disabled":""} aria-label="Descendre">↓</button></div></td><td><a href="#/chantier/${c.id}" style="font-weight:600;text-decoration:none">${esc(c.nom)}</a><br><small class="muted">${esc(c.type)} · ${c.photos.length} photo(s) · ${c.ints.length} intervenant(s)</small><br><small class="muted">Partagé par <b>${(()=>{const a=auteurDe(c);return a?esc(a.nom)+(a.soc?" ("+esc(a.soc)+")":""):"BTP Direct"})()}</b></small></td><td class="hide-sm">${esc(vNom(c.v))}</td><td class="hide-sm">${badge(c.st)}</td>
     <td><label class="opt" style="padding:0"><input type="checkbox" ${c.publie?"checked":""} onchange="togglePub(${c.id},this.checked)">${c.publie?"Publié":"Brouillon"}</label></td><td class="hide-sm">${fmt(c.vues)}</td>
     <td><div class="acts">${c.publie?`<button class="btn" onclick="openConcernes(${c.id})" title="Membres dont les alertes correspondent">Prévenir (${(ADM.mem||[]).filter(m=>m.statut==="valide"&&matchAlerte(c,alertePrefs(m))).length})</button>`:""}<a class="btn" href="#/admin/edit/${c.id}">Modifier</a><button class="btn" onclick="delCh(${c.id},this)">Supprimer</button></div></td></tr>`).join("")}
    </tbody></table></div>`:`<div class="empty">Aucun chantier pour le moment.<br><a href="#/admin/edit/nouveau" style="color:var(--accent);font-weight:600">Ajouter votre premier chantier</a></div>`}
@@ -1480,6 +1482,47 @@ function exportIns(){
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download=`btp-direct-inscrits-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 
+/* Admin : contributeurs (score transparent) */
+let CT_F={m:"",v:""};
+const NIVEAU=s=>s>=250?"🥇 Or":s>=100?"🥈 Argent":s>=10?"🥉 Bronze":"—";
+function auteurDe(c){
+  const r=c.raw||{},mem=ADM.mem||[];
+  if(r.auteur_id){const m=mem.find(x=>x.user_id===r.auteur_id);if(m)return {uid:m.user_id,nom:m.nom||m.email||"Membre",soc:m.societe||""}}
+  if(r.signalement_id){const s=ADM.sig.find(x=>x.id===r.signalement_id);if(s&&s.user_id){const m=mem.find(x=>x.user_id===s.user_id)||{};return {uid:s.user_id,nom:m.nom||s.contributeur_nom||"Membre",soc:m.societe||""}}if(s&&s.contributeur_nom)return {uid:null,nom:s.contributeur_nom,soc:""}}
+  if(r.auteur_nom)return {uid:null,nom:r.auteur_nom,soc:""};
+  return null;
+}
+function contribs(){
+  const mois=d=>String(d||"").slice(0,7),ok=(d,v)=>(!CT_F.m||mois(d)===CT_F.m)&&(!CT_F.v||v===CT_F.v);
+  const T={};const get=uid=>T[uid]||(T[uid]={uid,ch:[],att:0,ref:0,score:0});
+  (ADM.mem||[]).filter(m=>m.statut!=="refuse").forEach(m=>get(m.user_id));
+  CH.forEach(c=>{const a=auteurDe(c);if(!a||!a.uid||!ok(c.created,c.v))return;const t=get(a.uid);
+    if(!c.publie){t.att++;return}
+    const pts=10+5+(c.ints.length?5:0);t.ch.push({id:c.id,pts});t.score+=pts});
+  ADM.sig.forEach(s=>{if(!s.user_id||!ok(s.created_at,s.ville_id))return;if(s.etat==="rejete")get(s.user_id).ref++;else if(s.etat==="nouveau")get(s.user_id).att++});
+  return Object.values(T).map(t=>{const m=(ADM.mem||[]).find(x=>x.user_id===t.uid)||{};return {...t,nom:m.nom||m.email||"Membre",soc:m.societe||""}})
+    .sort((a,b)=>b.score-a.score||b.ch.length-a.ch.length||a.nom.localeCompare(b.nom,"fr"));
+}
+function vAdmCt(){
+  const L=contribs();
+  const mois=[...new Set([...CH.map(c=>String(c.created||"").slice(0,7)),...ADM.sig.map(s=>String(s.created_at||"").slice(0,7))].filter(Boolean))].sort().reverse();
+  const nm=m=>{const [y,mo]=m.split("-");return new Date(+y,+mo-1,1).toLocaleDateString("fr-FR",{month:"long",year:"numeric"})};
+  const tot=L.reduce((a,x)=>a+x.ch.length,0);
+  return `<div class="wrap">${admTabs("contributeurs")}
+   <div class="panel"><h2>Barème des points</h2><p class="muted" style="margin:0 0 6px">Chantier signalé, validé et publié : <b>+10</b> · Premier à le signaler : <b>+5</b> · Intervenants renseignés (architecte, BET ou entreprise) : <b>+5</b> · Refusé ou en double : <b>0</b></p><p class="muted" style="margin:0">Niveaux : 🥉 Bronze dès 10 points · 🥈 Argent dès 100 points · 🥇 Or dès 250 points. Ce tableau n'est visible que par l'équipe.</p></div>
+   <div class="toolbar"><span class="muted">${tot} chantier${tot>1?"s":""} publié${tot>1?"s":""} grâce à ${L.filter(x=>x.ch.length).length} adhérent${L.filter(x=>x.ch.length).length>1?"s":""}</span><div style="display:flex;gap:8px;flex-wrap:wrap"><select onchange="CT_F.m=this.value;route()" aria-label="Mois"><option value="">Toute la période</option>${mois.map(m=>`<option value="${m}" ${CT_F.m===m?"selected":""}>${nm(m)}</option>`).join("")}</select><select onchange="CT_F.v=this.value;route()" aria-label="Ville"><option value="">Toutes les villes</option>${Object.entries(VILLES).map(([k,v])=>`<option value="${esc(k)}" ${CT_F.v===k?"selected":""}>${esc(v.n)}</option>`).join("")}</select><button class="btn primary" onclick="exportCt()">Télécharger (Excel)</button></div></div>
+   ${L.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th style="width:40px">#</th><th>Adhérent</th><th>Chantiers signalés</th><th>Validés</th><th class="hide-sm">En attente</th><th class="hide-sm">Refusés</th><th>Score</th><th>Niveau</th></tr></thead><tbody>
+   ${L.map((x,i)=>`<tr><td><b>${i+1}</b></td><td><b>${esc(x.nom)}</b>${x.soc?`<br><small class="muted">${esc(x.soc)}</small>`:""}</td>
+    <td>${x.ch.length?x.ch.map(c=>`<a href="#/chantier/${c.id}" title="${c.pts} points" style="white-space:nowrap">n° ${c.id}</a>`).join(", "):'<span class="muted">—</span>'}</td>
+    <td>${x.ch.length}</td><td class="hide-sm">${x.att||"—"}</td><td class="hide-sm">${x.ref||"—"}</td><td><b style="font-size:17px">${x.score}</b></td><td style="white-space:nowrap">${NIVEAU(x.score)}</td></tr>`).join("")}
+   </tbody></table></div>`:'<div class="empty">Aucun adhérent pour le moment.</div>'}
+  </div>`;
+}
+function exportCt(){
+  const L=contribs().map((x,i)=>({rang:i+1,nom:x.nom,soc:x.soc,chantiers:x.ch.map(c=>"n° "+c.id).join(", "),val:x.ch.length,att:x.att,ref:x.ref,score:x.score,niv:NIVEAU(x.score).replace(/^\S+\s/,"")}));
+  csvDownload([["Rang","rang"],["Adhérent","nom"],["Société","soc"],["Chantiers signalés","chantiers"],["Validés","val"],["En attente","att"],["Refusés","ref"],["Score","score"],["Niveau","niv"]],L,"btp-direct-contributeurs");
+}
+
 /* Réglages */
 function vAdmReg(){
   return `<div class="wrap">${admTabs("reglages")}
@@ -1487,8 +1530,13 @@ function vAdmReg(){
     <p class="muted">${SITE_PUBLIC?"<b style='color:var(--ao)'>Tout le monde</b>, même sans compte. Seuls les membres validés peuvent signaler un chantier.":"<b style='color:var(--fini)'>Uniquement les membres que vous avez validés</b> (onglet « Inscrits »). Les autres visiteurs voient la page d'accueil avec « Inscrivez-vous pour y accéder ». C'est le réglage recommandé."}</p>
     <button class="btn lg" onclick="setPublic(${!SITE_PUBLIC})">${SITE_PUBLIC?"Réserver aux membres validés":"Ouvrir à tout le monde sans inscription"}</button>
    </div>
+   <div class="panel" style="max-width:640px"><h2>Publicités</h2>
+    <p class="muted">${PUBS_ON?"<b style='color:var(--ao)'>Visibles</b> : les membres voient les bannières et les encarts « Annoncer ici ».":"<b style='color:var(--fini)'>Masquées</b> : les membres et les visiteurs ne voient aucune publicité ni aucun espace publicitaire. Vous pouvez quand même préparer vos bannières dans l'onglet Publicités."}</p>
+    <button class="btn lg" onclick="setPubs(${!PUBS_ON})">${PUBS_ON?"Masquer les publicités":"Afficher les publicités sur le site"}</button>
+   </div>
    <div class="panel" style="max-width:640px"><h2>Bon à savoir</h2><p class="muted" style="margin:0">Pour ajouter une ville qui manque, ou modifier le numéro WhatsApp et les liens LinkedIn, demandez à Claude : c'est une petite modification.</p></div></div>`;
 }
+async function setPubs(v){const {error}=await sb.from("reglages").update({pubs_visibles:v}).eq("id",1);if(error)return toast(/pubs_visibles/.test(error.message)?"Collez d'abord le fichier 14-publicites-masquees.sql dans Supabase.":"Erreur : "+error.message);await refresh();route();toast(v?"Publicités visibles sur le site":"Publicités masquées")}
 async function setPublic(v){const {error}=await sb.from("reglages").update({site_public:v}).eq("id",1);if(error)return toast("Erreur : "+error.message);await refresh();route();toast(v?"Chantiers visibles par tout le monde":"Chantiers réservés aux membres validés")}
 
 /* ---------- Routeur ---------- */
@@ -1512,6 +1560,7 @@ function route(){
     else if(a==="entreprises")app.innerHTML=vAdmCo();
     else if(a==="reglages")app.innerHTML=vAdmReg();
     else if(a==="inscrits")app.innerHTML=vAdmMem();
+    else if(a==="contributeurs")app.innerHTML=vAdmCt();
     else if(a==="publicites"){app.innerHTML=vAdmPub();bindPub()}
     else if(a==="edit"){app.innerHTML=vAdmEdit(b,b==="nouveau"?c2:null);if($("#edForm")){bindEdit();if(b!=="nouveau")drawEtAdm(+b)}}
     else app.innerHTML=vNotFound();
