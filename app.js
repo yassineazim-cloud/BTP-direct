@@ -950,7 +950,14 @@ function vApercu(){
 }
 function apBox(pre,sent){
   return sent?`<h2 style="border:0;padding:0;margin:0 0 6px;font-size:24px">Merci ${esc(pre)}, votre panneau est reçu !</h2><p style="margin:0 0 14px">L'équipe BTP Direct le vérifie et débloque votre accès sous 48 h maximum.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" onclick="recheck(this)">Vérifier mon accès</button><a class="btn" href="#/signaler">Partager un autre panneau</a></div>`
-   :`<h2 style="border:0;padding:0;margin:0 0 6px;font-size:24px">Bienvenue ${esc(pre)} ! Une dernière étape</h2><p style="margin:0 0 14px">Pour débloquer tout BTP Direct, <b>partagez la photo d'un panneau de chantier</b> avec sa ville. Chaque membre fait grandir la communauté : c'est notre règle d'adhésion.</p><a class="btn primary lg" href="#/signaler">📷 Partager un panneau de chantier</a>`;
+   :`<h2 style="border:0;padding:0;margin:0 0 8px;font-size:26px">Bienvenue ${esc(pre)} ! Encore une étape pour tout débloquer</h2>
+   <p style="margin:0 0 14px;font-size:16px;max-width:none">BTP Direct repose sur un principe simple : <b>la contribution de chacun fait la valeur de tous</b>. Chaque membre apporte au moins un chantier. Plus le réseau est alimenté, plus chacun y trouve de projets, de clients et de partenaires.</p>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:0 0 18px">
+    <div style="background:var(--bg);border-radius:12px;padding:14px 16px"><b style="display:block;margin-bottom:6px">Comment faire (2 minutes)</b><ol style="margin:0;padding-left:20px;font-size:14.5px"><li>Prenez en photo un panneau de chantier près de chez vous, ou envoyez une photo que vous avez déjà.</li><li>Indiquez la ville.</li><li>L'équipe vérifie et ouvre votre accès complet sous 48 h.</li></ol></div>
+    <div style="background:var(--bg);border-radius:12px;padding:14px 16px"><b style="display:block;margin-bottom:6px">Ce que vous débloquez</b><ul style="margin:0;padding-left:20px;font-size:14.5px"><li>Tous les chantiers du Maroc et leurs intervenants</li><li>L'annuaire des entreprises</li><li>Les alertes des chantiers de votre ville</li><li>La mise en relation et votre visuel LinkedIn de membre</li></ul></div>
+   </div>
+   <a class="btn primary lg" href="#/signaler">📷 Je partage mon premier chantier</a>
+   <p class="muted" style="margin:10px 0 0;font-size:13.5px;max-width:none">Votre contribution vous ouvre l'accès complet au réseau des professionnels du BTP au Maroc.</p>`;
 }
 async function loadApercu(){
   const g=$("#apGrid");if(!g)return;
