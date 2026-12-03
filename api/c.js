@@ -27,7 +27,7 @@ module.exports = async function handler(req, res) {
   const desc = c
     ? (c.auteur ? "Publié par " + c.auteur + " sur BTP Direct. " : "Publié par BTP Direct. ") + [c.type, c.ville, STATUTS[c.statut]].filter(Boolean).join(" · ") + ". Découvrez qui construit ce chantier sur BTP Direct, la communauté du BTP, de la construction et de l'architecture au Maroc."
     : "Qui construit quoi, où et avec qui. La communauté du BTP, de la construction et de l'architecture au Maroc.";
-  const image = c && /^https:\/\//.test(c.photo || "") ? c.photo : base + "/logo.webp";
+  const image = c && /^https:\/\//.test(c.photo || "") ? c.photo : base + "/partage.jpg";
   const url = c ? base + "/c/" + id : base + "/";
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
