@@ -246,6 +246,44 @@ function ctaBlock(){
 const emptyBox=t=>`<div class="empty">${t}<br><a href="#/signaler" style="color:var(--accent);font-weight:600">Vous connaissez un chantier ? Signalez-le.</a></div>`;
 const draftNote=()=>"";
 
+/* Classement des contributeurs (accueil + page dédiée) */
+const RECOMP=`<div class="top-rec"><b>🎁 Ce que gagnent les meilleurs contributeurs</b><ul><li><b>Mis à l'honneur sur LinkedIn</b> : un post « Contributeur du mois » avec votre photo et votre société.</li><li><b>Un badge</b> Bronze, Argent ou Or, affiché à côté de votre nom dans le classement et sur les chantiers que vous avez partagés.</li><li><b>Votre société « à la une »</b> en haut de l'annuaire pendant un mois.</li></ul></div>`;
+async function loadAutFiche(cid){
+  const el=$("#ficheAut");if(!el)return;
+  try{const {data,error}=await sb.rpc("auteur_chantier",{cid});const a=!error&&data&&data[0];if(!a||!$("#ficheAut"))return;
+    const nv=NIVEAU(a.r_score);
+    el.innerHTML=`<div class="aut-badge">📷 Partagé par <b>${esc(a.r_nom||"un membre")}</b>${a.r_societe?" ("+esc(a.r_societe)+")":""}${nv!=="—"?` <span class="niv">${nv}</span>`:""} · <a href="#/classement">membre contributeur</a></div>`}catch(e){}
+}
+
+let TOP_P="mois",TOP_AUTO=true;
+const debutMois=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1).toISOString()};
+const rangIc=i=>i===0?"🥇":i===1?"🥈":i===2?"🥉":`<span class="top-n">${i+1}</span>`;
+async function fetchTop(p,nb){try{const {data,error}=await sb.rpc("classement_contributeurs",{depuis:p==="mois"?debutMois():null,nb});return error?null:(data||[])}catch(e){return null}}
+function topRows(L){return L.map((x,i)=>`<div class="top-row"><div class="top-r">${rangIc(i)}</div><div class="top-who"><b>${esc(x.r_nom||"Membre")}</b>${x.r_societe?`<small>${esc(x.r_societe)}</small>`:""}</div><div class="top-nb">${x.r_chantiers} chantier${x.r_chantiers>1?"s":""}</div><div class="top-sc"><b>${x.r_score}</b> pts<small>${NIVEAU(x.r_score)}</small></div></div>`).join("")}
+function topSeg(fn){return `<div class="seg"><button type="button" aria-pressed="${TOP_P==="mois"}" onclick="TOP_P='mois';TOP_AUTO=false;${fn}">Ce mois-ci</button><button type="button" aria-pressed="${TOP_P==="tout"}" onclick="TOP_P='tout';TOP_AUTO=false;${fn}">Depuis le début</button></div>`}
+async function loadTopCt(){
+  const el=$("#topCt");if(!el)return;
+  let L=await fetchTop(TOP_P,5);
+  if(L===null){const s=el.closest("section");if(s)s.remove();return}
+  if(!L.length&&TOP_P==="mois"&&TOP_AUTO){TOP_P="tout";L=await fetchTop("tout",5)||[]}
+  if(!$("#topCt"))return;
+  const cta=CAN_SIGNAL()?`<a class="btn primary" href="#/signaler">📷 Partager un chantier pour entrer au classement</a>`:"";
+  el.innerHTML=`<div class="sec-h"><div><h2>🏆 Classement des contributeurs</h2><p>Les membres qui font vivre BTP Direct en partageant des chantiers.</p></div><a class="more" href="#/classement">Classement complet →</a></div>
+   <div class="panel top-box"><div class="top-h">${topSeg("loadTopCt()")}</div>
+   ${L.length?topRows(L):`<p class="muted" style="margin:6px 0 14px">${TOP_P==="mois"?"Personne n'est encore classé ce mois-ci : la première place est à prendre !":"Le classement démarre : soyez le premier contributeur !"}</p>`}
+   ${RECOMP}${cta?`<div class="top-f">${cta}</div>`:""}</div>`;
+}
+function vClassement(){
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Classement</div>
+   <div class="page-h"><div><h1>🏆 Classement des contributeurs</h1><p>Chaque chantier partagé et publié rapporte des points. Les meilleurs contributeurs sont mis en avant chaque mois.</p></div></div>
+   <div class="layout"><aside class="filters"><h3>Comment gagner des points</h3><ul style="margin:0;padding-left:18px;line-height:1.7;font-size:14.5px"><li>Chantier partagé et publié : <b>+10</b></li><li>Premier à le signaler : <b>+5</b></li><li>Intervenants renseignés (architecte, BET, entreprise) : <b>+5</b></li></ul><h3>Niveaux</h3><p style="margin:0;font-size:14.5px;line-height:1.7">🥉 Bronze dès 10 points<br>🥈 Argent dès 100 points<br>🥇 Or dès 250 points</p>${CAN_SIGNAL()?`<a class="btn primary" style="width:100%;margin-top:16px" href="#/signaler">📷 Partager un chantier</a>`:""}<p class="muted" style="font-size:13px;margin:12px 0 0">Seuls les membres qui acceptent que leur nom soit cité apparaissent ici.</p></aside>
+   <div><div class="toolbar">${topSeg("route()")}</div><div class="panel top-box" id="topAll"><div class="loading"><div class="spin"></div>Chargement…</div></div><div class="panel" style="margin-top:16px">${RECOMP}</div></div></div></div>`;
+}
+async function loadClassement(){
+  const L=await fetchTop(TOP_P,50);const el=$("#topAll");if(!el)return;
+  el.innerHTML=L&&L.length?topRows(L):`<p class="muted" style="margin:12px 0">${L===null?"Le classement n'est pas encore disponible.":"Personne n'est encore classé sur cette période."}</p>`;
+}
+
 /* ---------- Écrans publics ---------- */
 function vHome(){
   const P=PUB();
@@ -298,6 +336,8 @@ function vHome(){
     <div class="sec-h"><div><h2>Marchés publics attribués</h2><p>Qui a gagné, pour quel chantier, et qui contacter.</p></div><a class="more" href="#/marches-publics">Tous les marchés →</a></div>
     <div class="grid">${mpListe().slice(0,4).map(cardHome).join("")}</div>
   </div></section>`:""}
+
+  ${SESSION?`<section class="blk" style="padding-top:0"><div class="wrap" id="topCt"></div></section>`:""}
 
   <section class="blk" style="padding-top:0"><div class="wrap">
     <div class="sec-h"><div><h2>Parcourir par ville</h2></div><a class="more" href="#/villes">Toutes les villes →</a></div>
@@ -394,6 +434,7 @@ function vDetail(id){
      <div class="d-h">${badge(c.st)}<span class="tag">${esc(c.type)}</span>${c.pub?'<span class="tag" style="background:var(--fini-soft);color:var(--fini)">Marché public</span>':'<span class="tag">Projet privé</span>'}</div>
      <h1>${esc(c.nom)}</h1>
      <p class="sub">${pin.replace("<svg",'<svg width="16" height="16"')}${esc(c.q)}${c.q?", ":""}${esc(city.n)} · ${esc(city.r)} · Mis à jour ${esc(ago(c.updated))} · ${fmt(c.vues)} vues</p>
+     <div id="ficheAut"></div>
      <div class="facts">
       <div class="fact"><span>Montant</span><b>${esc(c.montant)}</b></div>
       <div class="fact"><span>Démarrage</span><b>${esc(c.debut)}</b></div>
@@ -487,10 +528,12 @@ function vCompanies(){
   const ids=Object.keys(CO).filter(id=>!CO[id].masque&&(IS_ADMIN||n(id)));
   const cats=[...ROLES,...new Set(ids.map(id=>CO[id].k).filter(k=>!ROLES.includes(k)))];
   const groups=cats.map(r=>[r,ids.filter(id=>CO[id].k===r)]).filter(g=>g[1].length);
+  const today=new Date().toISOString().slice(0,10),une=ids.filter(id=>{const u=(CO[id].raw||{}).une_jusqu;return u&&u>=today});
   const plural=r=>r.startsWith("Maître d'ouvrage")?r.replace("Maître","Maîtres"):r.replace(/^(\S+)/,"$1s").replace("Bureaus","Bureaux");
   return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Annuaire</div>
    <div class="page-h"><div><h1>Annuaire des entreprises</h1><p>Maîtres d'ouvrage, architectes, bureaux d'études, entreprises : chaque société a son profil, ses références et ses chantiers.</p></div></div>
    ${groups.length?`<div class="co-filtres"><input id="cfQ" type="search" placeholder="Rechercher une société, une spécialité…" oninput="filtreCo()"><select id="cfK" onchange="filtreCo()"><option value="">Tous les métiers</option>${groups.map(([r])=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select><select id="cfV" onchange="filtreCo()"><option value="">Toutes les villes</option>${Object.entries(VILLES).filter(([k])=>ids.some(id=>CO[id].v===k)).map(([k,c])=>`<option value="${k}">${esc(c.n)}</option>`).join("")}</select></div><p class="muted" id="cfN" style="font-size:13.5px"></p>`:""}
+   ${une.length?`<div class="co-une"><h2 style="font-size:19px;margin:6px 0 12px">⭐ À la une</h2><div class="co-list">${une.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${esc(CO[id].k||"")}${CO[id].v&&VILLES[CO[id].v]?" · "+esc(vNom(CO[id].v)):""} · Contributeur du mois</small></div></a>`).join("")}</div></div>`:""}
    ${groups.length?groups.map(([r,ids])=>`<div class="co-grp"><h2 style="font-size:19px;margin:22px 0 12px">${esc(plural(r))}</h2><div class="co-list">${ids.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}" data-k="${esc(CO[id].k)}" data-v="${esc(CO[id].v||"")}" data-n="${esc(norm([CO[id].n,CO[id].spec,CO[id].real].join(" ")))}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${CO[id].v&&VILLES[CO[id].v]?esc(vNom(CO[id].v))+" · ":""}${n(id)} chantier${n(id)>1?"s":""}</small></div></a>`).join("")}</div></div>`).join(""):'<div class="empty">Les entreprises apparaîtront ici dès la publication des premiers chantiers.</div>'}
   </div>`;
 }
@@ -877,7 +920,8 @@ function vMarches(){
 /* ---------- Annuaire : filtres ---------- */
 function filtreCo(){
   const q=norm($("#cfQ").value),k=$("#cfK").value,v=$("#cfV").value;let n=0;
-  $$(".co-item").forEach(a=>{const ok=(!q||a.dataset.n.includes(q))&&(!k||a.dataset.k===k)&&(!v||a.dataset.v===v);a.hidden=!ok;if(ok)n++});
+  const u1=$(".co-une");if(u1)u1.hidden=!!(q||k||v);
+  $$(".co-grp .co-item").forEach(a=>{const ok=(!q||a.dataset.n.includes(q))&&(!k||a.dataset.k===k)&&(!v||a.dataset.v===v);a.hidden=!ok;if(ok)n++});
   $$(".co-grp").forEach(g=>{g.hidden=!g.querySelector(".co-item:not([hidden])")});
   $("#cfN").textContent=n+" entreprise"+(n>1?"s":"");
 }
@@ -1284,6 +1328,7 @@ async function editCo(id){
    <div class="field"><label for="cPT">Téléphone</label><input id="cPT" type="tel" maxlength="60" value="${esc(pv.telephone||"")}"></div>
    <div class="field"><label for="cPE">E-mail</label><input id="cPE" type="email" maxlength="200" value="${esc(pv.email||"")}"></div></div>
    <div class="field"><label for="cPN">Note interne</label><textarea id="cPN" style="min-height:60px">${esc(pv.note||"")}</textarea></div>
+   <div class="field"><label for="cUne">« À la une » de l'annuaire jusqu'au <span class="hint">(récompense du contributeur du mois ; laissez vide sinon)</span></label><input id="cUne" type="date" value="${esc(r.une_jusqu||"")}"></div>
    <div class="row"><div class="field"><label for="cC">Couleur du logo</label><input id="cC" type="color" value="${esc(r.couleur||"#0e3468")}" style="height:44px;padding:4px"></div>
    <label class="check" style="align-self:end"><input type="checkbox" id="cVer" ${r.verifie?"checked":""}>Profil vérifié</label></div>
    <button class="btn primary lg" style="width:100%">Enregistrer</button></form>`);
@@ -1293,7 +1338,7 @@ async function saveCo(e,id){
   const url=v=>{v=v.trim();if(v&&!/^https?:\/\//i.test(v))v="https://"+v;return v||null};
   const row={nom:$("#cN").value.trim(),categorie:$("#cK").value,ville_id:$("#cV").value||null,depuis:parseInt($("#cS").value)||null,
     effectif:$("#cE").value.trim()||null,description:$("#cD").value.trim()||null,couleur:$("#cC").value,verifie:$("#cVer").checked,
-    specialites:$("#cSp").value.trim()||null,realisations:$("#cR").value.trim()||null,site:url($("#cW").value),linkedin:url($("#cL").value),logo:CO_LOGO||null};
+    specialites:$("#cSp").value.trim()||null,realisations:$("#cR").value.trim()||null,site:url($("#cW").value),linkedin:url($("#cL").value),logo:CO_LOGO||null,une_jusqu:$("#cUne").value||null};
   const pv={dirigeant:$("#cPD").value.trim()||null,telephone:$("#cPT").value.trim()||null,email:$("#cPE").value.trim()||null,note:$("#cPN").value.trim()||null};
   let r;
   if(id)r=await sb.from("intervenants").update(row).eq("id",id);
@@ -1573,13 +1618,14 @@ function route(){
   else if(r==="signaler"&&CAN_SIGNAL()){app.innerHTML=vSignal()}
   else if(r==="signaler"){location.hash=SESSION?"#/":"#/inscription";return}
   else if(closed){app.innerHTML=vBientot();navKey="home"}
-  else if(r===""){app.innerHTML=vHome();fitTo(makeMap($("#map1"),PUB(),[32.2,-6.4],6),PUB())}
+  else if(r===""){app.innerHTML=vHome();fitTo(makeMap($("#map1"),PUB(),[32.2,-6.4],6),PUB());loadTopCt()}
+  else if(r==="classement"&&SESSION){app.innerHTML=vClassement();loadClassement()}
   else if(r==="pour-vous"&&MEMBRE&&MEMBRE.statut==="valide"){app.innerHTML=vPourVous();marquerVu()}
   else if(r==="marches-publics"){app.innerHTML=vMarches()}
   else if(r==="ville"&&VILLES[a]){app.innerHTML=vList(a);bindList(a);navKey="villes"}
   else if(r==="chantiers"){app.innerHTML=vList(null);bindList(null)}
   else if(r==="villes"){app.innerHTML=vVilles();makeMap($("#map1"),PUB(),[31.8,-7.2],5)}
-  else if(r==="chantier"){app.innerHTML=vDetail(a);const c=CH.find(x=>x.id==a);if(c&&(c.publie||IS_ADMIN)){loadSocial(c.id);loadEtapes(c.id);makeMap($("#map1"),[c],llOf(c),c.lat!=null?15:13);if(c.publie&&!IS_ADMIN&&sessionStorage.getItem("v"+c.id)!=="1"){try{sessionStorage.setItem("v"+c.id,"1")}catch(e){}sb.rpc("compter_vue",{cid:c.id}).then(()=>{})}}navKey="chantiers"}
+  else if(r==="chantier"){app.innerHTML=vDetail(a);const c=CH.find(x=>x.id==a);if(c&&(c.publie||IS_ADMIN)){loadSocial(c.id);loadEtapes(c.id);if(SESSION&&c.publie)loadAutFiche(c.id);makeMap($("#map1"),[c],llOf(c),c.lat!=null?15:13);if(c.publie&&!IS_ADMIN&&sessionStorage.getItem("v"+c.id)!=="1"){try{sessionStorage.setItem("v"+c.id,"1")}catch(e){}sb.rpc("compter_vue",{cid:c.id}).then(()=>{})}}navKey="chantiers"}
   else if(r==="entreprise"&&CO[a]){app.innerHTML=vCompany(a);loadCoPriv(a);const l=chOf(a);const ctr=CO[a].v&&VILLES[CO[a].v]?VILLES[CO[a].v].ll:[31.8,-7.2];fitTo(makeMap($("#map1"),l,ctr,6),l,20);navKey="entreprises"}
   else if(r==="entreprises"){app.innerHTML=vCompanies();if($("#cfQ"))filtreCo()}
   else app.innerHTML=vNotFound();
