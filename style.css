@@ -505,3 +505,24 @@ table.adm .btn{padding:6px 10px;font-size:13px}
 .masq{opacity:.55}
 @media (max-width:900px){.disc-cats{flex-direction:row;flex-wrap:wrap}.disc-cats button{padding:6px 11px;font-size:13.5px}.disc-regles{display:none}}
 @media (max-width:600px){.disc-item{flex-direction:column}.disc-n{flex-direction:row;gap:8px;align-items:baseline}}
+
+/* TOP contributeurs (colonne de l'accueil) */
+.home-split.with-top{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.top-side{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;position:sticky;top:86px}
+.ts-h h2{font-size:20px;margin:0 0 10px}
+.ts-seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;margin-bottom:6px}
+.ts-seg button{flex:1;border:0;background:none;border-radius:8px;padding:6px 4px;font:inherit;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.ts-seg button[aria-pressed="true"]{background:#0e3468;color:#fff}
+.ts-list{list-style:none;margin:0;padding:0}
+.ts-list li{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ts-list li:last-child{border-bottom:0}
+.ts-r{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--bg);font-weight:800;font-size:13.5px}
+.ts-r.m1{background:#f5c400;color:#3b2f00}.ts-r.m2{background:#c9ced6;color:#2b3440}.ts-r.m3{background:#d9925b;color:#fff}
+.ts-who{min-width:0}.ts-who b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts-who small{display:block;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts-pts{text-align:right;line-height:1.1}.ts-pts b{display:block;font-size:18px}.ts-pts small{color:var(--muted);font-size:11.5px}
+.ts-empty{font-size:14px;margin:10px 0}
+.ts-f{display:flex;flex-direction:column;gap:10px;margin-top:12px;font-size:14px}
+.ts-f a:not(.btn){color:var(--accent);font-weight:600;text-decoration:none}
+.ts-f .btn{width:100%;justify-content:center}
+@media (max-width:980px){.home-split.with-top{grid-template-columns:1fr}.top-side{position:static}}

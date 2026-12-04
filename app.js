@@ -264,15 +264,14 @@ function topRows(L){return L.map((x,i)=>`<div class="top-row"><div class="top-r"
 function topSeg(fn){return `<div class="seg"><button type="button" aria-pressed="${TOP_P==="mois"}" onclick="TOP_P='mois';TOP_AUTO=false;${fn}">Ce mois-ci</button><button type="button" aria-pressed="${TOP_P==="tout"}" onclick="TOP_P='tout';TOP_AUTO=false;${fn}">Depuis le début</button></div>`}
 async function loadTopCt(){
   const el=$("#topCt");if(!el)return;
-  let L=await fetchTop(TOP_P,5);
-  if(L===null){const s=el.closest("section");if(s)s.remove();return}
-  if(!L.length&&TOP_P==="mois"&&TOP_AUTO){TOP_P="tout";L=await fetchTop("tout",5)||[]}
+  let L=await fetchTop(TOP_P,7);
+  if(L===null){el.remove();const h=$(".home-split");if(h)h.classList.remove("with-top");return}
+  if(!L.length&&TOP_P==="mois"&&TOP_AUTO){TOP_P="tout";L=await fetchTop("tout",7)||[]}
   if(!$("#topCt"))return;
-  const cta=CAN_SIGNAL()?`<a class="btn primary" href="#/signaler">📷 Partager un chantier pour entrer au classement</a>`:"";
-  el.innerHTML=`<div class="sec-h"><div><h2>🏆 Classement des contributeurs</h2><p>Les membres qui font vivre BTP Direct en partageant des chantiers.</p></div><a class="more" href="#/classement">Classement complet →</a></div>
-   <div class="panel top-box"><div class="top-h">${topSeg("loadTopCt()")}</div>
-   ${L.length?topRows(L):`<p class="muted" style="margin:6px 0 14px">${TOP_P==="mois"?"Personne n'est encore classé ce mois-ci : la première place est à prendre !":"Le classement démarre : soyez le premier contributeur !"}</p>`}
-   ${RECOMP}${cta?`<div class="top-f">${cta}</div>`:""}</div>`;
+  el.innerHTML=`<div class="ts-h"><h2>🏆 TOP contributeurs</h2><div class="ts-seg"><button type="button" aria-pressed="${TOP_P==="mois"}" onclick="TOP_P='mois';TOP_AUTO=false;loadTopCt()">Ce mois-ci</button><button type="button" aria-pressed="${TOP_P==="tout"}" onclick="TOP_P='tout';TOP_AUTO=false;loadTopCt()">Depuis le début</button></div></div>
+   ${L.length?`<ol class="ts-list">${L.map((x,i)=>`<li><span class="ts-r ${i<3?"m"+(i+1):""}">${i+1}</span><span class="ts-who"><b>${esc(x.r_nom||"Membre")}</b>${x.r_societe?`<small>${esc(x.r_societe)}</small>`:""}</span><span class="ts-pts"><b>${x.r_score}</b><small>pts</small></span></li>`).join("")}</ol>`
+     :`<p class="muted ts-empty">${TOP_P==="mois"?"Personne n'est encore classé ce mois-ci : la première place est à prendre !":"Le classement démarre : soyez le premier !"}</p>`}
+   <div class="ts-f"><a href="#/classement">Classement complet →</a>${CAN_SIGNAL()?`<a class="btn primary" href="#/signaler">📷 Partager un chantier</a>`:""}</div>`;
 }
 function vClassement(){
   return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Classement</div>
@@ -401,19 +400,17 @@ function vHome(){
     <div class="mapbox"><div class="map" id="map1"></div>${legend}</div>
   </div></section>
 
-  <section class="blk" style="padding-top:0"><div class="wrap">
+  <section class="blk" style="padding-top:0"><div class="wrap home-split ${SESSION?"with-top":""}"><div>
     <div class="sec-h"><div><h2>Derniers chantiers ajoutés</h2><p>Vérifiés par l'équipe avant publication.</p></div><a class="more" href="#/chantiers">Tous les chantiers →</a></div>
-    ${latest.length?(PUBS_ON?`<div class="grid">${latest.slice(0,4).map(cardHome).join("")}</div>
+    ${(()=>{const k=SESSION?3:4;return latest.length?(PUBS_ON?`<div class="grid">${latest.slice(0,k).map(cardHome).join("")}</div>
     <div style="margin:22px 0">${adSlot()}</div>
-    ${latest.length>4?`<div class="grid">${latest.slice(4,8).map(cardHome).join("")}</div>`:""}`:`<div class="grid">${latest.slice(0,8).map(cardHome).join("")}</div>`):emptyBox("Les premiers chantiers arrivent très bientôt.")}
-  </div></section>
+    ${latest.length>k?`<div class="grid">${latest.slice(k,2*k).map(cardHome).join("")}</div>`:""}`:`<div class="grid">${latest.slice(0,2*k).map(cardHome).join("")}</div>`):emptyBox("Les premiers chantiers arrivent très bientôt.")})()}
+  </div>${SESSION?`<aside class="top-side" id="topCt"><div class="loading"><div class="spin"></div></div></aside>`:""}</div></section>
 
   ${mpListe().length?`<section class="blk" style="padding-top:0"><div class="wrap">
     <div class="sec-h"><div><h2>Marchés publics attribués</h2><p>Qui a gagné, pour quel chantier, et qui contacter.</p></div><a class="more" href="#/marches-publics">Tous les marchés →</a></div>
     <div class="grid">${mpListe().slice(0,4).map(cardHome).join("")}</div>
   </div></section>`:""}
-
-  ${SESSION?`<section class="blk" style="padding-top:0"><div class="wrap" id="topCt"></div></section>`:""}
 
   <section class="blk" style="padding-top:0"><div class="wrap">
     <div class="sec-h"><div><h2>Parcourir par ville</h2></div><a class="more" href="#/villes">Toutes les villes →</a></div>
