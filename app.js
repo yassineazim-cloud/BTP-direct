@@ -159,7 +159,8 @@ function updateNav(){
   $("#navAdmin").hidden=!IS_ADMIN;
   $("#navAdmin").innerHTML="Modération"+(n?` <span class="tag" style="background:var(--accent);color:#fff;padding:1px 7px">${n}</span>`:"");
   const acc=ACCESS();
-  $$("nav.main a:not(#navAdmin):not(#navOut)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc});
+  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc});
+  const nd=$("#navDisc");if(nd)nd.hidden=!(acc&&DISC_MEMBRE());
   $$(".acc-only").forEach(x=>x.hidden=!acc);
   $("#navOut").hidden=!SESSION;
   const plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>';
@@ -247,7 +248,7 @@ const emptyBox=t=>`<div class="empty">${t}<br><a href="#/signaler" style="color:
 const draftNote=()=>"";
 
 /* Classement des contributeurs (accueil + page dédiée) */
-const RECOMP=`<div class="top-rec"><b>🎁 Ce que gagnent les meilleurs contributeurs</b><ul><li><b>Mis à l'honneur sur LinkedIn</b> : un post « Contributeur du mois » avec votre photo et votre société.</li><li><b>Un badge</b> Bronze, Argent ou Or, affiché à côté de votre nom dans le classement et sur les chantiers que vous avez partagés.</li><li><b>Votre société « à la une »</b> en haut de l'annuaire pendant un mois.</li></ul></div>`;
+const RECOMP=`<div class="top-rec"><b>🎁 Ce que gagnent les meilleurs contributeurs</b><ul><li><b>Mis à l'honneur sur LinkedIn</b> : un post « Contributeur du mois » avec votre photo et votre société.</li><li><b>Un badge</b> Bronze, Argent ou Or, affiché à côté de votre nom dans le classement et sur les chantiers que vous avez partagés.</li><li><b>Votre société « à la une »</b> en haut de l'annuaire pendant un mois.</li><li><b>Lancer des discussions</b> dès le niveau 🥈 Argent : posez vos questions et ouvrez les sujets qui comptent pour la profession.</li></ul></div>`;
 async function loadAutFiche(cid){
   const el=$("#ficheAut");if(!el)return;
   try{const {data,error}=await sb.rpc("auteur_chantier",{cid});const a=!error&&data&&data[0];if(!a||!$("#ficheAut"))return;
@@ -282,6 +283,81 @@ function vClassement(){
 async function loadClassement(){
   const L=await fetchTop(TOP_P,50);const el=$("#topAll");if(!el)return;
   el.innerHTML=L&&L.length?topRows(L):`<p class="muted" style="margin:12px 0">${L===null?"Le classement n'est pas encore disponible.":"Personne n'est encore classé sur cette période."}</p>`;
+}
+
+/* ---------- Discussions ---------- */
+const DISC_CATS=["Technique","Prix des matériaux","Appels d'offres","Réglementation","Emploi et partenariats","Autre"];
+let DISC_F="",DISC_SC=null,DISC_OK=false;
+const DISC_MEMBRE=()=>IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide");
+const discTexte=t=>esc(t||"").replace(/\n/g,"<br>");
+async function discDroits(){try{const [a,b]=await Promise.all([sb.rpc("mon_score"),sb.rpc("peut_lancer_discussion")]);DISC_SC=a.error?null:a.data;DISC_OK=!b.error&&!!b.data}catch(e){DISC_SC=null;DISC_OK=IS_ADMIN}}
+function discLock(){
+  if(DISC_OK)return `<button class="btn primary" onclick="openSujet()">✍️ Lancer un sujet</button>`;
+  const sc=DISC_SC||0,pct=Math.min(100,Math.round(sc));
+  return `<div class="disc-lock"><b>🔒 Lancer un sujet : débloqué au niveau 🥈 Argent (100 points)</b><div class="disc-bar"><span style="width:${pct}%"></span></div><small>Vous avez <b>${sc} point${sc>1?"s":""}</b>. Chaque chantier partagé et publié vous rapporte 15 à 20 points. En attendant, vous pouvez lire et répondre à tous les sujets.</small>${CAN_SIGNAL()?`<a class="btn" href="#/signaler" style="margin-top:10px">📷 Partager un chantier</a>`:""}</div>`;
+}
+function vDiscussions(){
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Discussions</div>
+   <div class="page-h"><div><h1>💬 Discussions</h1><p>L'espace d'échange des professionnels du BTP au Maroc : questions techniques, prix des matériaux, appels d'offres, réglementation.</p></div></div>
+   <div class="layout"><aside class="filters"><h3>Thèmes</h3><div class="disc-cats"><button type="button" aria-pressed="${!DISC_F}" onclick="DISC_F='';drawDisc()">Tous les thèmes</button>${DISC_CATS.map(k=>`<button type="button" aria-pressed="${DISC_F===k}" onclick="DISC_F=this.dataset.k;drawDisc()" data-k="${esc(k)}">${esc(k)}</button>`).join("")}</div>
+    <div class="disc-regles"><h3>Règles</h3><p class="muted" style="font-size:13.5px;margin:0">Restez courtois et professionnel. Pas de publicité ni de démarchage. L'équipe peut masquer un message hors sujet.</p></div></aside>
+   <div><div id="discAct" style="margin-bottom:16px"></div><div id="discList"><div class="loading"><div class="spin"></div>Chargement…</div></div></div></div></div>`;
+}
+let DISC_L=[];
+async function loadDiscussions(){
+  await discDroits();
+  if($("#discAct"))$("#discAct").innerHTML=discLock();
+  const {data,error}=await sb.from("discussions").select("*").order("dernier_msg",{ascending:false}).limit(200);
+  DISC_L=error?[]:(data||[]);
+  if(error&&$("#discList")){$("#discList").innerHTML=`<div class="empty">Les discussions ne sont pas encore disponibles.</div>`;return}
+  drawDisc();
+}
+function drawDisc(){
+  const el=$("#discList");if(!el)return;
+  $$(".disc-cats button").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.k||"")===DISC_F)));
+  const L=DISC_L.filter(d=>!DISC_F||d.categorie===DISC_F);
+  el.innerHTML=L.length?L.map(d=>`<a class="disc-item ${d.masque?"masq":""}" href="#/discussion/${d.id}"><div><span class="tag">${esc(d.categorie)}</span>${d.masque?' <span class="tag" style="background:var(--ao-soft);color:var(--ao)">Masqué</span>':""}<h3>${esc(d.titre)}</h3><small>Par <b>${esc(d.auteur||"Membre")}</b>${d.auteur_info?" · "+esc(d.auteur_info):""} · ${esc(ago(d.created_at))}</small></div><div class="disc-n"><b>${d.nb_reponses}</b><small>réponse${d.nb_reponses>1?"s":""}</small><small>${esc(ago(d.dernier_msg))}</small></div></a>`).join("")
+   :`<div class="empty">${DISC_F?"Aucun sujet dans ce thème pour le moment.":"Aucun sujet pour le moment. Les premiers sujets arrivent bientôt."}</div>`;
+}
+function openSujet(){
+  openModal(`<h2>Lancer un sujet</h2><p>Posez une question ou ouvrez un débat utile à la profession.</p><form onsubmit="saveSujet(event)"><div id="sjErr"></div>
+   <div class="field"><label for="sjK">Thème</label><select id="sjK">${DISC_CATS.map(k=>`<option>${esc(k)}</option>`).join("")}</select></div>
+   <div class="field"><label for="sjT">Titre <span class="req">*</span></label><input id="sjT" required minlength="5" maxlength="160" placeholder="Ex. : Quel prix du rond à béton à Casablanca ce mois-ci ?"></div>
+   <div class="field"><label for="sjX">Votre message <span class="req">*</span></label><textarea id="sjX" required maxlength="5000" style="min-height:140px"></textarea></div>
+   <button class="btn primary lg" style="width:100%" id="sjB">Publier le sujet</button></form>`);
+}
+async function saveSujet(e){
+  e.preventDefault();const b=$("#sjB");b.disabled=true;
+  const {data,error}=await sb.from("discussions").insert({categorie:$("#sjK").value,titre:$("#sjT").value.trim(),texte:$("#sjX").value.trim()}).select("id").single();
+  if(error){$("#sjErr").innerHTML=`<div class="err">${/row-level|policy/i.test(error.message)?"Le lancement de sujets est réservé au niveau Argent (100 points).":"Le sujet n'a pas pu être publié. Vérifiez le titre (5 caractères minimum) et réessayez."}</div>`;b.disabled=false;return}
+  closeModal();toast("Sujet publié");location.hash="#/discussion/"+data.id;
+}
+function vDiscussion(){return `<div class="wrap" id="discOne"><div class="loading"><div class="spin"></div>Chargement…</div></div>`}
+async function loadDiscussion(id){
+  const [d,m]=await Promise.all([sb.from("discussions").select("*").eq("id",id).maybeSingle(),sb.from("discussion_messages").select("*").eq("discussion_id",id).order("created_at",{ascending:true})]);
+  const el=$("#discOne");if(!el)return;
+  if(d.error||!d.data){el.innerHTML=vNotFound();return}
+  const s=d.data,M=m.data||[];
+  const adm=(t,x)=>IS_ADMIN?`<button class="btn" style="padding:4px 10px;font-size:13px" onclick="masquerDisc('${t}',${x.id},${!x.masque},${s.id})">${x.masque?"Réafficher":"Masquer"}</button>`:"";
+  const msg=(x,first)=>`<div class="disc-msg ${x.masque?"masq":""} ${first?"first":""}"><div class="disc-who"><b>${esc(x.auteur||"Membre")}</b>${x.auteur_info?`<small>${esc(x.auteur_info)}</small>`:""}<small>${esc(ago(x.created_at))}</small>${x.masque?'<span class="tag" style="background:var(--ao-soft);color:var(--ao)">Masqué</span>':""}${adm(first?"discussions":"discussion_messages",x)}</div><div class="disc-txt">${discTexte(x.texte)}</div></div>`;
+  el.innerHTML=`<div class="crumbs"><a href="#/">Accueil</a> › <a href="#/discussions">Discussions</a> › ${esc(s.categorie)}</div>
+   <div style="max-width:820px"><span class="tag">${esc(s.categorie)}</span><h1 style="margin:10px 0 16px">${esc(s.titre)}</h1>
+   ${msg(s,true)}
+   <h2 style="font-size:18px;margin:24px 0 10px">${s.nb_reponses} réponse${s.nb_reponses>1?"s":""}</h2>
+   ${M.map(x=>msg(x,false)).join("")||'<p class="muted">Soyez le premier à répondre.</p>'}
+   ${s.masque&&!IS_ADMIN?"":`<form class="panel" style="margin-top:18px" onsubmit="saveReponse(event,${s.id})"><div class="field" style="margin:0 0 10px"><label for="rpX">Votre réponse</label><textarea id="rpX" required maxlength="3000" style="min-height:100px" placeholder="Partagez votre expérience, un conseil, une info utile…"></textarea></div><button class="btn primary" id="rpB">Répondre</button></form>`}
+   <p style="margin-top:18px"><a href="#/discussions">← Toutes les discussions</a></p></div>`;
+}
+async function saveReponse(e,id){
+  e.preventDefault();const b=$("#rpB");b.disabled=true;
+  const {error}=await sb.from("discussion_messages").insert({discussion_id:id,texte:$("#rpX").value.trim()});
+  if(error){toast("La réponse n'a pas pu être publiée. Réessayez.");b.disabled=false;return}
+  toast("Réponse publiée");loadDiscussion(id);
+}
+async function masquerDisc(t,id,v,sid){
+  const {error}=await sb.from(t).update({masque:v}).eq("id",id);
+  if(error)return toast("Erreur : "+error.message);
+  toast(v?"Masqué : les membres ne le voient plus":"Réaffiché");loadDiscussion(sid);
 }
 
 /* ---------- Écrans publics ---------- */
@@ -1620,6 +1696,8 @@ function route(){
   else if(closed){app.innerHTML=vBientot();navKey="home"}
   else if(r===""){app.innerHTML=vHome();fitTo(makeMap($("#map1"),PUB(),[32.2,-6.4],6),PUB());loadTopCt()}
   else if(r==="classement"&&SESSION){app.innerHTML=vClassement();loadClassement()}
+  else if(r==="discussions"&&DISC_MEMBRE()){app.innerHTML=vDiscussions();loadDiscussions();navKey="discussions"}
+  else if(r==="discussion"&&DISC_MEMBRE()){app.innerHTML=vDiscussion();loadDiscussion(+a);navKey="discussions"}
   else if(r==="pour-vous"&&MEMBRE&&MEMBRE.statut==="valide"){app.innerHTML=vPourVous();marquerVu()}
   else if(r==="marches-publics"){app.innerHTML=vMarches()}
   else if(r==="ville"&&VILLES[a]){app.innerHTML=vList(a);bindList(a);navKey="villes"}

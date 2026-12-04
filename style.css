@@ -482,3 +482,26 @@ table.adm .btn{padding:6px 10px;font-size:13px}
 .aut-badge{display:inline-block;background:var(--bg);border-radius:10px;padding:7px 12px;font-size:14px;margin:0 0 14px}
 .aut-badge .niv{white-space:nowrap}
 .co-une{background:#fff8e1;border:1px solid #f5c400;border-radius:14px;padding:14px 16px;margin:6px 0 10px}
+
+/* Discussions */
+.disc-cats{display:flex;flex-direction:column;gap:6px}
+.disc-cats button{text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit;font-size:14.5px;cursor:pointer}
+.disc-cats button[aria-pressed="true"]{background:#0e3468;color:#fff;border-color:#0e3468}
+.disc-lock{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.disc-lock small{color:var(--muted);font-size:13.5px}
+.disc-bar{width:100%;max-width:360px;height:8px;background:var(--bg);border-radius:6px;overflow:hidden}
+.disc-bar span{display:block;height:100%;background:linear-gradient(90deg,#c0c4cc,#8c96a3)}
+.disc-item{display:flex;justify-content:space-between;gap:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;text-decoration:none;color:inherit}
+.disc-item:hover{border-color:#0e3468}
+.disc-item h3{margin:6px 0 4px;font-size:17px}
+.disc-item small{color:var(--muted)}
+.disc-n{text-align:right;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end}
+.disc-n b{font-size:20px}
+.disc-msg{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.disc-msg.first{border-color:#0e3468;border-width:2px}
+.disc-who{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-bottom:8px}
+.disc-who small{color:var(--muted);font-size:13px}
+.disc-txt{line-height:1.6;overflow-wrap:anywhere}
+.masq{opacity:.55}
+@media (max-width:900px){.disc-cats{flex-direction:row;flex-wrap:wrap}.disc-cats button{padding:6px 11px;font-size:13.5px}.disc-regles{display:none}}
+@media (max-width:600px){.disc-item{flex-direction:column}.disc-n{flex-direction:row;gap:8px;align-items:baseline}}
