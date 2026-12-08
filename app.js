@@ -238,9 +238,9 @@ function pubClic(id){if(!IS_ADMIN)sb.rpc("pub_clic",{pid:id}).then(()=>{},()=>{}
 function drawPubBas(show){const el=$("#pubBas");if(el)el.innerHTML=show&&PUBS_ON?`<div class="wrap">${pubBanner("bas")}</div>`:""}
 function ctaBlock(){
   const wa=waLink("Bonjour BTP Direct, je vous signale un chantier :");
-  return `<div class="cta"><div><h2>Vous passez devant un chantier ? Signalez-le.</h2><p>Une photo du panneau suffit. Notre équipe vérifie les informations et publie la fiche, avec votre nom si vous le souhaitez.</p>
+  return `<div class="cta"><div><h2>Vous passez devant un chantier ? Signalez-le.</h2><p>Une photo du panneau (ou un PDF) suffit. Notre équipe vérifie les informations et publie la fiche, avec votre nom si vous le souhaitez.</p>
    <div class="acts"><a class="btn primary lg" href="#/signaler">Signaler un chantier</a>${wa?`<a class="btn wa lg" href="${wa}" target="_blank" rel="noopener">${waI}Par WhatsApp</a>`:""}</div></div>
-   <ol class="steps"><li><span class="n">1</span><div><b>Photographiez le panneau</b><span class="muted">ou collez le lien d'un article, d'un post LinkedIn, d'un appel d'offres.</span></div></li>
+   <ol class="steps"><li><span class="n">1</span><div><b>Photographiez le panneau</b><span class="muted">photo JPEG ou PDF, ou collez le lien d'un article, d'un post LinkedIn, d'un appel d'offres.</span></div></li>
    <li><span class="n">2</span><div><b>On vérifie</b><span class="muted">Recoupement des intervenants et de la source sous 48 h.</span></div></li>
    <li><span class="n">3</span><div><b>C'est publié</b><span class="muted">Fiche en ligne, carte mise à jour, relais sur LinkedIn.</span></div></li></ol></div>`;
 }
@@ -617,7 +617,7 @@ function vSignal(panneau){
   SIG_POS=null;SIG_PANNEAU=!!panneau;
   const wa=waLink("Bonjour BTP Direct, je vous signale un chantier. Voici la photo du panneau et la localisation :");
   return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Signaler un chantier</div>
-   <div class="page-h"><div><h1>${panneau?"Débloquez votre accès":"Signaler un chantier"}</h1><p>${panneau?"Partagez la photo d'un panneau de chantier, avec sa ville. Dès que l'équipe l'a vérifiée, tout BTP Direct s'ouvre pour vous (sous 48 h maximum).":"Chaque signalement est vérifié par l'équipe avant publication, en général sous 48 h."}</p></div></div>
+   <div class="page-h"><div><h1>${panneau?"Débloquez votre accès":"Signaler un chantier"}</h1><p>${panneau?"Partagez la photo (ou le PDF) d'un panneau de chantier, avec sa ville. Dès que l'équipe l'a vérifiée, tout BTP Direct s'ouvre pour vous (sous 48 h maximum).":"Chaque signalement est vérifié par l'équipe avant publication, en général sous 48 h."}</p></div></div>
    <div class="form-wrap">
     <form class="form" id="sigForm" onsubmit="submitSignal(event)">
      <div id="sigErr"></div>
@@ -630,12 +630,14 @@ function vSignal(panneau){
      <div class="field"><label for="sQ">Quartier ou adresse <span class="hint">(ou position GPS)</span></label><div style="display:flex;gap:8px"><input id="sQ" maxlength="300" placeholder="Ex. : Maârif, angle rue X"><button type="button" class="btn" onclick="getPos(this)">📍 Ma position</button></div></div>
      <div class="field"><span class="lab">Statut</span><div class="radios">${Object.entries(STATUTS).map(([k,s],i)=>`<label><input type="radio" name="st" value="${k}" ${i===1?"checked":""}>${s.l}</label>`).join("")}<label><input type="radio" name="st" value="">Je ne sais pas</label></div></div>
      <h2>Photos et source</h2>
-     <label class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 16v4M17 16v4M7 8h10M7 12h6"/></svg><b>Photo du panneau de chantier</b><br>Idéalement lisible : autorisation, maître d'ouvrage, architecte, entreprises<input type="file" id="sPh1" accept="image/*" onchange="this.parentElement.querySelector('b').textContent=this.files[0]?'✓ '+this.files[0].name:'Photo du panneau de chantier'"></label>
+     <label class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 16v4M17 16v4M7 8h10M7 12h6"/></svg><b>Photo ou PDF du panneau de chantier</b><br>JPEG, PNG ou PDF. Idéalement lisible : autorisation, maître d'ouvrage, architecte, entreprises<input type="file" id="sPh1" accept="image/*,application/pdf,.pdf" onchange="sigPanneau(this)"></label>
+     <div id="sAuto"><p class="muted" style="font-size:13px;margin:8px 0 0">📷 Astuce : dès que vous ajoutez la photo ou le PDF du panneau (en français ou en arabe), le nom du projet et les intervenants se remplissent automatiquement. Vous pourrez les vérifier.</p></div>
      <div style="height:12px"></div>
      <label class="drop" style="padding:14px"><b>Autres photos du chantier</b> <span>(facultatif, 5 max)</span><input type="file" id="sPh2" accept="image/*" multiple onchange="this.parentElement.querySelector('b').textContent='✓ '+Math.min(5,this.files.length)+' photo(s)'"></label>
      <div class="field" style="margin-top:14px"><label for="sSrc">Lien vers une source <span class="hint">(article, post LinkedIn, avis d'appel d'offres)</span></label><input id="sSrc" type="url" maxlength="1000" placeholder="https://"></div>
      <h2>Intervenants connus <span class="muted" style="font-family:var(--f-body);font-weight:500;font-size:14px">(facultatif)</span></h2>
      <div class="row">${["Maître d'ouvrage","Architecte","Bureau d'études","Entreprise générale"].map((r,i)=>`<div class="field"><label for="sI${i}">${r}</label><input id="sI${i}" data-role="${esc(r)}" maxlength="200" placeholder="Nom de la société"></div>`).join("")}</div>
+     <div class="row" id="sIx"></div>
      <div class="field"><label for="sNote">Autres informations</label><textarea id="sNote" maxlength="5000" placeholder="Montant, dates, sous-traitants, avancement…"></textarea></div>
      <h2>Vous</h2>
      <div class="row"><div class="field"><label for="sName">Nom</label><input id="sName" maxlength="200" placeholder="Prénom Nom" value="${esc(MEMBRE&&MEMBRE.nom||"")}"></div><div class="field"><label for="sTel">Téléphone ou e-mail</label><input id="sTel" maxlength="200" placeholder="Pour vous recontacter si besoin" value="${esc(MEMBRE&&(MEMBRE.telephone||MEMBRE.email)||"")}"></div></div>
@@ -669,6 +671,7 @@ function logoImg(){
   return LOGO_IMG;
 }
 async function fileImage(file){
+  if(isPdf(file))return (await pdfPage(file)).canvas;
   try{return await createImageBitmap(file)}catch(e){}
   return await new Promise((res,rej)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{URL.revokeObjectURL(u);res(i)};i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("Format d'image non pris en charge : "+file.name))};i.src=u});
 }
@@ -696,7 +699,7 @@ async function uploadPhoto(file,folder){
 let SIG_PANNEAU=false;
 async function submitSignal(e){
   e.preventDefault();
-  if(SIG_PANNEAU&&!$("#sPh1").files.length){$("#sigErr").innerHTML='<div class="err">Ajoutez la photo du panneau de chantier : c\'est elle qui débloque votre accès.</div>';window.scrollTo({top:0,behavior:"smooth"});return}
+  if(SIG_PANNEAU&&!$("#sPh1").files.length){$("#sigErr").innerHTML='<div class="err">Ajoutez la photo (ou le PDF) du panneau de chantier : c\'est elle qui débloque votre accès.</div>';window.scrollTo({top:0,behavior:"smooth"});return}
   const btn=$("#sBtn");btn.disabled=true;btn.textContent="Envoi en cours…";$("#sigErr").innerHTML="";
   try{
     const files=[...$("#sPh1").files,...[...$("#sPh2").files].slice(0,5)];
@@ -720,6 +723,206 @@ async function submitSignal(e){
     $("#sigErr").innerHTML=`<div class="err">L'envoi n'a pas abouti : ${esc(err.message||err)}. Réessayez, ou envoyez-nous la photo par WhatsApp.</div>`;
     btn.disabled=false;btn.textContent="Envoyer pour vérification";window.scrollTo({top:0,behavior:"smooth"});
   }
+}
+
+/* ---------- Lecture du panneau de chantier (gratuite, dans le navigateur) ---------- */
+const PAN_LAB=[
+ ["mod",/^(maitre|maitrise) d.?ouvrage delegu\w*|^m\.? ?o\.? ?d\b/],
+ ["mo",/^(maitre|maitrise) d.?ouvrage|^m\.? ?o\b|^proprietaire|^promoteur|^amenageur/],
+ ["archi",/^(cabinet d.?)?architec\w*/],
+ ["bc",/^bureaux? de contr\w*|^contr\w* technique/],
+ ["bet",/^bureaux? d.?etudes?( techniques?)?|^b\.? ?e\.? ?t\b|^ingenieurs?( conseils?)?\b|^etudes? techniques?/],
+ ["labo",/^laboratoire\w*/],
+ ["st",/^sous.?traitan\w*|^lot\b[^:]*/],
+ ["ent",/^entreprises?( generale| titulaire| adjudicataire)?|^titulaire|^adjudicataire|^entrepreneur|^realisation|^travaux realises par/],
+ ["nom",/^projet|^objet|^intitule|^operation|^nature (des|du) (travaux|projet)|^designation/],
+ ["adr",/^adresse|^situation|^localisation|^lieu|^site|^emplacement/],
+ ["ville",/^commune( urbaine| rurale)?( de)?|^ville|^prefecture|^province/],
+ ["aut",/^(n\w? ?d.?)?autorisation\w*|^permis de construire|^marche n\w*|^appel d.?offres?/],
+ ["mt",/^montant\w*|^cout\w*|^budget/],
+ ["delai",/^delai\w*|^duree\w*|^date (de )?(debut|demarrage|commencement|ouverture)|^demarrage/],
+ ["fin",/^date (de )?(fin|livraison|achevement)/],
+];
+/* Libellés en arabe (texte normalisé : sans voyelles, أ/إ/آ → ا, ة → ه, ى → ي) */
+const E="(?=[\\s:.\\-]|$)";
+const PAN_LAB_AR=[
+ ["mod",new RegExp("^صاحب المشروع المنتدب"+E)],
+ ["mo",new RegExp("^(صاحب المشروع|صاحبه المشروع|المالك|الجهه المالكه|المنعش العقاري)"+E)],
+ ["archi",new RegExp("^(ال)?مهندس(ه)? (ال)?معماري(ه)?"+E)],
+ ["bc",new RegExp("^مكتب (ال)?مراقب(ه|ة)"+E)],
+ ["bet",new RegExp("^مكتب (ال)?دراسات( التقنيه)?"+E)],
+ ["labo",new RegExp("^(ال)?مختبر"+E)],
+ ["ent",new RegExp("^(ال)?مقاول(ه)?( المكلفه( بالانجاز)?)?|^(ال)?شركه (المكلفه )?(بال)?انجاز")],
+ ["nom",new RegExp("^(المشروع|مشروع|الموضوع|موضوع)"+E)],
+ ["adr",new RegExp("^(العنوان|الموقع)"+E)],
+ ["ville",new RegExp("^(الجماعه|جماعه|المدينه|العماله|عماله|الاقليم|اقليم)"+E)],
+ ["aut",new RegExp("^(رقم )?(رخصه البناء|رخصه|الصفقه رقم|صفقه رقم)"+E)],
+ ["mt",new RegExp("^(المبلغ|مبلغ الصفقه|الكلفه|التكلفه|كلفه المشروع)"+E)],
+ ["delai",new RegExp("^(المده|مده الانجاز|اجل الانجاز|تاريخ (بدء|انطلاق) الاشغال)"+E)],
+];
+const arNorm=s=>String(s||"").normalize("NFC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/\s+/g," ").trim();
+const VILLES_AR={"الدار البيضاء":"Casablanca","البيضاء":"Casablanca","الرباط":"Rabat","طنجه":"Tanger","مراكش":"Marrakech","فاس":"Fès","مكناس":"Meknès","اكادير":"Agadir","وجده":"Oujda","تطوان":"Tétouan","القنيطره":"Kénitra","سلا":"Salé","تماره":"Témara","المحمديه":"Mohammedia","الجديده":"El Jadida","بني ملال":"Béni Mellal","اسفي":"Safi","الناظور":"Nador","العيون":"Laâyoune","خريبكه":"Khouribga","سطات":"Settat","برشيد":"Berrechid","الداخله":"Dakhla","ورزازات":"Ouarzazate","الحسيمه":"Al Hoceïma","تازه":"Taza","الصويره":"Essaouira","افران":"Ifrane","بنسليمان":"Benslimane","الخميسات":"Khémisset","العرائش":"Larache","القصر الكبير":"Ksar El Kébir","تارودانت":"Taroudant","الرشيديه":"Errachidia","بوزنيقه":"Bouznika","دار بوعزه":"Dar Bouazza","بوسكوره":"Bouskoura","المضيق":"M'diq","الفنيدق":"Fnideq"};
+const PAN_ROLE={mo:"Maître d'ouvrage",mod:"Maître d'ouvrage délégué",archi:"Architecte",bet:"Bureau d'études",bc:"Bureau de contrôle",labo:"Laboratoire",ent:"Entreprise générale",st:"Sous-traitant"};
+const PAN_TYPES=[["École",/مدرس|ثانوي|اعدادي|جامع|كليه|ecole|lycee|college|scolaire|universit|faculte|creche|enseignement/],["Santé",/مستشفي|مركز صحي|مستوصف|hopital|hospital|sante|clinique|dispensaire|medical/],["Hôtellerie",/فندق|hotel|touristique|riad|resort/],["Bureaux",/bureaux|siege|administrati/],["Commerce",/commerc|magasin|mall|souk|marche couvert|centre commercial/],["Équipement sportif",/sport|stade|piscine|salle couverte|terrain de/],["Équipement culturel",/cultur|theatre|musee|bibliotheque|mosquee|cinema/],["Industrie",/usine|industri|entrepot|hangar|logistique/],["Route & ouvrage d'art",/طريق|قنطره|route|autoroute|pont|tremie|echangeur|ouvrage d.?art|voirie/],["Aménagement urbain",/amenagement|lotissement|mise a niveau|requalification|place|parc urbain|corniche/],["Infrastructure",/assainissement|eau potable|station|reseau|barrage|gare|port|aeroport|tramway/],["Logement",/سكن|عماره|اقامه|شقق|logement|habitation|residen|immeuble|villa|appartement|r ?\+ ?\d/]];
+const panTrim=s=>String(s||"").replace(/^[\s:;.,\-–—|_=»«"']+/,"").replace(/[|_=»«]+/g," ").replace(/\s{2,}/g," ").replace(/[\s:;.,\-–—]+$/,"").trim();
+const panClean=s=>panTrim(String(s||"").replace(/\b(t[eé]l|gsm|fax|e-?mail)\b.*$/i,"").replace(/(\+?\d[\d .\-]{7,}\d)/g,""));
+const panOk=s=>s.length>=2&&s.length<=160&&(s.match(/[A-Za-zÀ-ÿ\u0621-\u064A]/g)||[]).length>=Math.max(2,s.length*.5);
+function panLabel(l){
+  if(/[\u0600-\u06FF]/.test(l.slice(0,6))){const a=arNorm(l);for(const [k,re] of PAN_LAB_AR){const m=a.match(re);if(m)return [k,m[0].length,a]}return null}
+  const n=norm(l).replace(/[’`´]/g,"'");for(const [k,re] of PAN_LAB){const m=n.match(re);if(m)return [k,m[0].length]}return null}
+function analysePanneau(text){
+  const L=String(text||"").split(/\n/).map(s=>s.trim()).filter(s=>s.length>1);
+  const d={intervenants:[],nom:null,ville:null,quartier:null,type:null,montant:null,delai:null,autorisation:null,nb:0};
+  const other={};
+  for(let i=0;i<L.length;i++){
+    const lab=panLabel(L[i]);if(!lab)continue;
+    const [k,len,src]=lab;d.nb++;
+    const cl=PAN_ROLE[k]?panClean:panTrim,ok=PAN_ROLE[k]?panOk:(s=>s.length>=1&&s.length<=200&&/[A-Za-z0-9À-ÿ\u0621-\u064A]/.test(s));
+    const c=L[i].search(/[:：]/);
+    let v=cl(src?(c>0?L[i].slice(c+1):src.slice(len)):L[i].slice(len));
+    if(k==="st"&&/^lot\b/i.test(norm(L[i]))){const c=L[i].indexOf(":");v=c>0?cl(L[i].slice(c+1)):""}
+    if(!ok(v)&&L[i+1]&&!panLabel(L[i+1])){v=cl(L[i+1]);i++}
+    if(k==="aut")v=v.replace(/^(n\s*[°ºo]|رقم)\s*[:.]?\s*/i,"");
+    if(!ok(v))continue;
+    if(PAN_ROLE[k]){v.split(/\s+[\/+&]\s+|\s*;\s*/).map(panClean).filter(panOk).forEach(n=>d.intervenants.push({role:PAN_ROLE[k],nom:n}))}
+    else if(!other[k])other[k]=v;
+  }
+  d.nom=other.nom||null;d.quartier=other.adr||null;d.montant=other.mt||null;d.autorisation=other.aut||null;
+  d.delai=[other.delai,other.fin&&"fin : "+other.fin].filter(Boolean).join(", ")||null;
+  const all=norm(L.join(" ")),allAr=arNorm(L.join(" "));
+  const arV=v=>{const a=arNorm(v).replace(/^(ال)?(جماعه|مدينه|عماله|اقليم)\s+/,"");return VILLES_AR[a]||Object.keys(VILLES_AR).filter(x=>a.includes(x)).map(x=>VILLES_AR[x])[0]||v};
+  if(other.ville)d.ville=/[\u0600-\u06FF]/.test(other.ville)?arV(other.ville):other.ville;
+  else if(Object.keys(VILLES_AR).some(x=>allAr.includes(x)))d.ville=VILLES_AR[Object.keys(VILLES_AR).filter(x=>allAr.includes(x)).sort((a,b)=>b.length-a.length)[0]];
+  else{const k=Object.keys(VILLES).filter(k=>new RegExp("\\b"+norm(VILLES[k].n).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b").test(all)).sort((a,b)=>VILLES[b].n.length-VILLES[a].n.length)[0];if(k)d.ville=VILLES[k].n}
+  const t=PAN_TYPES.find(([,re])=>re.test(norm(arNorm(d.nom||""))));if(t)d.type=t[0];
+  d.nature=d.intervenants.length||(d.nom&&d.nb>=2)?"panneau":"autre";
+  return d;
+}
+const OCR_W={};
+function ocrWorker(lang){
+  if(!OCR_W[lang])OCR_W[lang]=new Promise((res,rej)=>{
+    const go=()=>Tesseract.createWorker(lang.split("+")).then(res,rej);
+    if(window.Tesseract)return go();
+    const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+    s.onload=go;s.onerror=()=>rej(new Error("Le module de lecture n'a pas pu être chargé (connexion ?)."));document.head.appendChild(s);
+  }).catch(e=>{delete OCR_W[lang];throw e});
+  return OCR_W[lang];
+}
+/* PDF : on lit la 1re page (texte intégré si présent, sinon image de la page) */
+const isPdf=f=>f&&(f.type==="application/pdf"||/\.pdf$/i.test(f.name||""));
+const PDF_CDN="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/";
+let PDFJS=null;
+function pdfjs(){
+  if(!PDFJS)PDFJS=import(PDF_CDN+"pdf.min.mjs").then(m=>{m.GlobalWorkerOptions.workerSrc=PDF_CDN+"pdf.worker.min.mjs";return m}).catch(e=>{PDFJS=null;throw new Error("Le lecteur PDF n'a pas pu être chargé (connexion ?).")});
+  return PDFJS;
+}
+const PDF_PAGE=new WeakMap();
+function pdfPage(file){
+  if(!PDF_PAGE.has(file))PDF_PAGE.set(file,(async()=>{
+    const lib=await pdfjs();
+    let doc;try{doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise}catch(e){throw new Error("Ce PDF ne s'ouvre pas : "+file.name)}
+    const pg=await doc.getPage(1),v1=pg.getViewport({scale:1}),sc=Math.min(4,2200/Math.max(v1.width,v1.height));
+    const vp=pg.getViewport({scale:sc}),cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+    const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:x,viewport:vp}).promise;
+    let text="";try{const tc=await pg.getTextContent();text=tc.items.map(i=>(i.str||"")+(i.hasEOL?"\n":" ")).join("")}catch(e){}
+    return {canvas:cv,text};
+  })().catch(e=>{PDF_PAGE.delete(file);throw e}));
+  return PDF_PAGE.get(file);
+}
+/* Lit le texte de la photo dans le navigateur du membre (gratuit, rien n'est envoyé à un service extérieur) */
+async function lirePanneau(file){
+  if(isPdf(file)){const {text}=await pdfPage(file);if(text.replace(/\s/g,"").length>40){const d=analysePanneau(text);if(d.nature==="panneau")return d}}
+  const img=await compress(file,2200,true);
+  /* 1) lecture en français ; 2) si presque rien n'est trouvé, nouvel essai français + arabe */
+  const d=analysePanneau(((await (await ocrWorker("fra")).recognize(img)).data||{}).text);
+  if(d.nature==="panneau"&&d.intervenants.length>=2)return d;
+  const d2=analysePanneau(((await (await ocrWorker("fra+ara")).recognize(img)).data||{}).text);
+  return d2.intervenants.length>d.intervenants.length||(d2.nature==="panneau"&&d.nature!=="panneau")?d2:d;
+}
+/* Rapprochement avec l'annuaire : « Ste ALPHA BTP SARL » = « Alpha BTP » */
+const coKey=s=>norm(s).replace(/[^a-z0-9]+/g," ").replace(/\b(ste|societe|sarl|sa|au|sas|groupe|group|ets|etablissements|cabinet|agence|cie|maroc)\b/g," ").replace(/\s+/g," ").trim();
+function matchCo(name){
+  const n=norm(name),k=coKey(name),ids=Object.keys(CO);
+  let id=ids.find(i=>norm(CO[i].n)===n)||(k.length>=3&&ids.find(i=>coKey(CO[i].n)===k));
+  if(!id&&k.length>=5){
+    const c=ids.filter(i=>{const x=coKey(CO[i].n);return x.length>=5&&(` ${k} `.includes(` ${x} `)||` ${x} `.includes(` ${k} `))});
+    if(c.length===1)id=c[0];
+  }
+  return id||null;
+}
+function matchVille(v){
+  const n=norm(v);if(!n)return null;
+  const ks=Object.keys(VILLES).filter(k=>{const x=norm(VILLES[k].n);return x===n||n.includes(x)||x.includes(n)});
+  return ks.sort((a,b)=>VILLES[b].n.length-VILLES[a].n.length)[0]||null;
+}
+/* Regroupe les intervenants par rôle, avec le nom exact de l'annuaire quand la société existe déjà */
+function intsPanneau(d){
+  const g={};let connus=0;
+  (d.intervenants||[]).forEach(i=>{const nm=String(i.nom||"").trim();if(!nm)return;const id=matchCo(nm);if(id)connus++;
+    const v=id?CO[id].n:nm;(g[i.role]=g[i.role]||[]);if(!g[i.role].includes(v))g[i.role].push(v)});
+  return {g,connus,nb:Object.values(g).reduce((a,l)=>a+l.length,0)};
+}
+/* Remplit un champ s'il est vide (ou déjà rempli automatiquement) et le surligne en jaune */
+function autoSet(el,v){
+  if(!el||v==null||v==="")return false;
+  if(el.tagName!=="SELECT"&&el.value.trim()&&!el.dataset.auto)return false;
+  el.value=v;el.dataset.auto="1";el.style.background="#fff8e1";
+  el.addEventListener(el.tagName==="SELECT"?"change":"input",()=>{el.style.background="";delete el.dataset.auto},{once:true});
+  return true;
+}
+function msgPanneau(d,res){
+  if(d.nature!=="panneau")return "<b>Aucun texte de panneau reconnu</b> : rien n'a été rempli. Si c'est une perspective ou une maquette d'architecte, c'est normal. Complétez à la main, ou ajoutez une photo du panneau prise de face et bien nette.";
+  return `<b>✓ Panneau lu</b> : ${res.nb} intervenant${res.nb>1?"s":""} trouvé${res.nb>1?"s":""}${res.connus?` (dont ${res.connus} déjà dans l'annuaire)`:""}. Les champs en jaune ont été remplis automatiquement : <b>vérifiez-les et corrigez si besoin</b>.${(d.intervenants||[]).some(i=>/[\u0600-\u06FF]/.test(i.nom))||/[\u0600-\u06FF]/.test(d.nom||"")?" Certains noms sont en arabe : réécrivez-les en français si vous connaissez leur nom habituel.":""}`;
+}
+const AUTO_BOX=(t,ok)=>`<div style="margin-top:10px;padding:10px 12px;border-radius:10px;font-size:14px;line-height:1.45;text-align:left;background:${ok?"#fff8e1":"var(--bg)"}">${t}</div>`;
+const AUTO_WAIT=AUTO_BOX('<span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin:0 6px 0 0"></span>Lecture du panneau en cours… (quelques secondes, vous pouvez continuer à remplir)');
+
+/* Formulaire « Signaler un chantier » */
+async function sigPanneau(inp){
+  const f=inp.files[0],box=$("#sAuto");
+  inp.parentElement.querySelector("b").textContent=f?"✓ "+f.name:"Photo ou PDF du panneau de chantier";
+  if(!f||!box)return;
+  box.innerHTML=AUTO_WAIT;
+  try{
+    const d=await lirePanneau(f);if(inp.files[0]!==f)return;
+    const res=intsPanneau(d);
+    if(d.nature==="panneau"){
+      autoSet($("#sNom"),d.nom);autoSet($("#sQ"),d.quartier);
+      if(d.type&&TYPES.includes(d.type))autoSet($("#sType"),d.type);
+      const v=matchVille(d.ville);if(v)autoSet($("#sVille"),v);
+      $$("#sIx input").forEach(i=>{if(i.dataset.auto||!i.value.trim())i.closest(".field").remove()});
+      Object.entries(res.g).forEach(([role,l])=>{
+        let el=$$("#sigForm [data-role]").find(i=>i.dataset.role===role);
+        if(!el){$("#sIx").insertAdjacentHTML("beforeend",`<div class="field"><label>${esc(role)}</label><input data-role="${esc(role)}" maxlength="200" placeholder="Nom de la société"></div>`);el=$$("#sIx input").pop()}
+        autoSet(el,l.join(" / "));
+      });
+      const nt=[d.montant&&"Montant : "+d.montant,d.delai&&"Délai : "+d.delai,d.autorisation&&"Autorisation : "+d.autorisation].filter(Boolean).join("\n");
+      if(nt)autoSet($("#sNote"),nt);
+    }
+    box.innerHTML=AUTO_BOX(msgPanneau(d,res),d.nature==="panneau");
+  }catch(e){console.error(e);if(inp.files[0]===f)box.innerHTML=AUTO_BOX("La lecture automatique n'a pas fonctionné ("+esc(e.message||e)+"). Remplissez les champs à la main.")}
+}
+
+/* Éditeur de chantier (équipe) */
+async function edPanneau(inp){
+  const f=inp.files[0];inp.value="";if(!f)return;const box=$("#eAuto");
+  box.innerHTML=AUTO_WAIT;
+  try{
+    const d=await lirePanneau(f);const res=intsPanneau(d);
+    if(d.nature==="panneau"){
+      autoSet($("#eNom"),d.nom);autoSet($("#eQ"),d.quartier);autoSet($("#eMt"),d.montant);
+      if(d.type&&TYPES.includes(d.type))autoSet($("#eType"),d.type);
+      const v=matchVille(d.ville);if(v&&autoSet($("#eVille"),v))edCity();
+      ED.ints=ED.ints.filter(i=>String(i[1]||"").trim());
+      Object.entries(res.g).forEach(([role,l])=>l.forEach(n=>{if(!ED.ints.some(i=>norm(i[1])===norm(n)))ED.ints.push([role,n])}));
+      if(!ED.ints.length)ED.ints=[["Maître d'ouvrage",""],["Architecte",""],["Entreprise générale",""]];
+      drawInts();
+      const nt=[d.delai&&"Délai : "+d.delai,d.autorisation&&"Autorisation : "+d.autorisation].filter(Boolean).join("\n");
+      if(nt&&!$("#eDesc").value.trim())autoSet($("#eDesc"),nt);
+    }
+    box.innerHTML=AUTO_BOX(msgPanneau(d,res),d.nature==="panneau");
+  }catch(e){console.error(e);box.innerHTML=AUTO_BOX("La lecture automatique n'a pas fonctionné ("+esc(e.message||e)+").")}
 }
 
 /* ---------- Demandes (contact, abonnement, alerte, pub, correction, revendication) ---------- */
@@ -1072,7 +1275,7 @@ function apBox(pre,sent){
    :`<h2 style="border:0;padding:0;margin:0 0 8px;font-size:26px">Bienvenue ${esc(pre)} ! Encore une étape pour tout débloquer</h2>
    <p style="margin:0 0 14px;font-size:16px;max-width:none">BTP Direct repose sur un principe simple : <b>la contribution de chacun fait la valeur de tous</b>. Chaque membre apporte au moins un chantier. Plus le réseau est alimenté, plus chacun y trouve de projets, de clients et de partenaires.</p>
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:0 0 18px">
-    <div style="background:var(--bg);border-radius:12px;padding:14px 16px"><b style="display:block;margin-bottom:6px">Comment faire (2 minutes)</b><ol style="margin:0;padding-left:20px;font-size:14.5px"><li>Prenez en photo un panneau de chantier près de chez vous, ou envoyez une photo que vous avez déjà.</li><li>Indiquez la ville.</li><li>L'équipe vérifie et ouvre votre accès complet sous 48 h.</li></ol></div>
+    <div style="background:var(--bg);border-radius:12px;padding:14px 16px"><b style="display:block;margin-bottom:6px">Comment faire (2 minutes)</b><ol style="margin:0;padding-left:20px;font-size:14.5px"><li>Prenez en photo un panneau de chantier près de chez vous, ou envoyez une photo ou un PDF que vous avez déjà.</li><li>Indiquez la ville.</li><li>L'équipe vérifie et ouvre votre accès complet sous 48 h.</li></ol></div>
     <div style="background:var(--bg);border-radius:12px;padding:14px 16px"><b style="display:block;margin-bottom:6px">Ce que vous débloquez</b><ul style="margin:0;padding-left:20px;font-size:14.5px"><li>Tous les chantiers du Maroc et leurs intervenants</li><li>L'annuaire des entreprises</li><li>Les alertes des chantiers de votre ville</li><li>La mise en relation et votre visuel LinkedIn de membre</li></ul></div>
    </div>
    <a class="btn primary lg" href="#/signaler">📷 Je partage mon premier chantier</a>
@@ -1262,6 +1465,7 @@ function vAdmEdit(id,sigId){
 
     <h2>Intervenants</h2>
     <p class="muted" style="font-size:13.5px;margin:-4px 0 10px">Tapez le nom de la société : si elle existe déjà, elle est proposée ; sinon son profil est créé automatiquement. Une société par ligne : si vous en écrivez plusieurs séparées par / + ; , ou &amp;, chacune aura sa fiche.</p>
+    <label class="drop" style="padding:12px;margin:0 0 4px"><b>📷 Remplir depuis la photo ou le PDF du panneau</b> <span>(lecture automatique, à vérifier)</span><input type="file" accept="image/*,application/pdf,.pdf" onchange="edPanneau(this)"></label><div id="eAuto" style="margin-bottom:12px"></div>
     <datalist id="dlCo">${Object.values(CO).map(x=>`<option value="${esc(x.n)}">`).join("")}</datalist>
     <div id="eInts"></div>
     <button type="button" class="btn" onclick="ED.ints.push(['Sous-traitant','']);drawInts()">+ Ajouter un intervenant</button>
