@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTP Direct · Communauté BTP</title>
+<meta name="description" content="Tous les chantiers du Maroc au même endroit.">
+<meta property="og:title" content="BTP Direct · La communauté du BTP au Maroc">
+<meta property="og:description" content="Tous les chantiers du Maroc au même endroit.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BTP Direct">
+<meta property="og:url" content="https://www.btpdirecte.com/">
+<meta property="og:image" content="https://www.btpdirecte.com/partage.jpg">
+<meta property="og:image:secure_url" content="https://www.btpdirecte.com/partage.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="BTP Direct, la communauté du BTP au Maroc">
+<meta property="og:locale" content="fr_FR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="BTP Direct · La communauté du BTP au Maroc">
+<meta name="twitter:description" content="Tous les chantiers du Maroc au même endroit.">
+<meta name="twitter:image" content="https://www.btpdirecte.com/partage.jpg">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#/">
+      <img src="logo.webp" alt="Logo BTP Direct" width="42" height="42">
+      <span><span class="wm"><span class="wm-btp">BTP</span><span class="wm-dir">DIRECT</span></span><span class="wm-sub">Chantiers du Maroc</span></span>
+    </a>
+    <nav class="main" id="nav">
+      <a href="#/" data-r="home">Accueil</a>
+      <a href="#/chantiers" data-r="chantiers">Tous les chantiers</a>
+      <a href="#/villes" data-r="villes">Villes</a>
+      <a href="#/entreprises" data-r="entreprises">Annuaire</a>
+      <a href="#/discussions" data-r="discussions" id="navDisc" hidden>Discussions</a>
+      <a href="#/admin" data-r="admin" id="navAdmin" hidden>Modération</a>
+      <a href="#/" id="navOut" class="nav-sm" hidden onclick="logout();return false">Se déconnecter</a>
+    </nav>
+    <div class="top-act" id="topAct">
+      <button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main id="app"><div class="loading"><div class="spin"></div>Chargement des chantiers…</div></main>
+
+<div id="pubBas"></div>
+<footer>
+  <div class="wrap">
+    <div>
+      <div class="brand" style="color:#fff;margin-bottom:10px"><img src="logo.webp" alt="" width="42" height="42"><span class="wm"><span class="wm-btp" style="color:#fff">BTP</span><span class="wm-dir">DIRECT</span></span></div>
+      <p style="margin:0;max-width:320px">La communauté du BTP, de la construction et de l'architecture au Maroc. Chaque chantier est vérifié par notre équipe avant publication, avec sa source.</p>
+    </div>
+    <div class="acc-only" hidden><h4>Explorer</h4><a href="#/chantiers">Tous les chantiers</a><a href="#/villes">Par ville</a><a href="#/entreprises">Annuaire des entreprises</a><a href="#/marches-publics">Marchés publics attribués</a></div>
+    <div class="acc-only" hidden><h4>Contribuer</h4><a href="#/signaler">Signaler un chantier</a><a href="#/signaler" id="ftWa">Envoyer via WhatsApp</a><a href="#/" id="ftPub" style="display:none" onclick="openPub();return false">Annoncer sur BTP Direct</a></div>
+    <div><h4>Communauté</h4><a href="https://www.linkedin.com/company/btpdirectmaroc/" id="ftLiPage" class="ft-li" target="_blank" rel="noopener" aria-label="BTP Direct sur LinkedIn"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect width="24" height="24" rx="4" fill="#0a66c2"/><path d="M7 10h2v7H7zM8 6.6a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM11 10h2v1c.4-.7 1.2-1.2 2.3-1.2 2 0 2.7 1.2 2.7 3.2v4h-2v-3.6c0-1-.2-1.8-1.2-1.8s-1.4.8-1.4 1.8V17h-2z" fill="#fff"/></svg><span>BTP Direct sur LinkedIn</span></a><a href="#/" class="acc-only" hidden onclick="openPlans();return false">Abonnement Pro</a></div>
+    <div class="copy">© <span id="yr"></span> BTP Direct · Informations issues de sources publiques et de la communauté, vérifiées avant publication. · <a href="confidentialite.html" style="display:inline;color:#9fb2d4">Confidentialité</a> · <a href="#/admin" style="display:inline;color:#9fb2d4">Espace équipe</a></div>
+  </div>
+</footer>
+
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()"><div class="modal-c" id="modalC"></div></div>
+<div class="lb" id="lb"><button class="lx" onclick="closeLb()" aria-label="Fermer">×</button><button class="lp" onclick="lbGo(-1)" aria-label="Précédente">‹</button><img id="lbImg" alt=""><button class="ln" onclick="lbGo(1)" aria-label="Suivante">›</button><div class="lc" id="lbC"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
