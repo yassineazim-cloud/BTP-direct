@@ -502,6 +502,7 @@ function vDetail(id){
    <div class="crumbs"><a href="#/">Accueil</a> › <a href="#/ville/${c.v}">${esc(city.n)}</a> › ${esc(c.nom)}</div>
    ${!c.publie?`<div class="draft" style="margin-bottom:12px">Brouillon : cette fiche n'est pas visible du public. <a href="#/admin/edit/${c.id}">Modifier</a></div>`:IS_ADMIN?`<div style="text-align:right;margin-bottom:8px"><a class="btn" href="#/admin/edit/${c.id}">✎ Modifier cette fiche</a></div>`:""}
    ${gal}
+   ${canPhotoP(c)&&n>1?`<p style="margin:-6px 0 14px;font-size:14px"><a href="#/" onclick="openPhotoP(${c.id});return false" style="color:var(--accent);font-weight:600">⭐ Choisir la photo principale</a> <span class="muted">(celle qui s'affiche sur la carte du chantier)</span></p>`:""}
    <div class="detail">
     <div>
      <div class="d-h">${badge(c.st)}<span class="tag">${esc(c.type)}</span>${c.pub?'<span class="tag" style="background:var(--fini-soft);color:var(--fini)">Marché public</span>':'<span class="tag">Projet privé</span>'}</div>
@@ -614,16 +615,17 @@ function vCompanies(){
 /* ---------- Signaler un chantier ---------- */
 let SIG_POS=null;
 function vSignal(panneau){
-  SIG_POS=null;SIG_PANNEAU=!!panneau;
+  SIG_POS=null;SIG_PANNEAU=!!panneau;SIG_PH=[];SIG_LECT++;
   const wa=waLink("Bonjour BTP Direct, je vous signale un chantier. Voici la photo du panneau et la localisation :");
   return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Signaler un chantier</div>
    <div class="page-h"><div><h1>${panneau?"Débloquez votre accès":"Signaler un chantier"}</h1><p>${panneau?"Partagez la photo (ou le PDF) d'un panneau de chantier, avec sa ville. Dès que l'équipe l'a vérifiée, tout BTP Direct s'ouvre pour vous (sous 48 h maximum).":"Chaque signalement est vérifié par l'équipe avant publication, en général sous 48 h."}</p></div></div>
    <div class="form-wrap">
     <form class="form" id="sigForm" onsubmit="submitSignal(event)">
      <div id="sigErr"></div>
-     <h2>1. Commencez par le panneau</h2>
-     <label class="drop" style="border-color:var(--accent);background:#fffdf5;padding:28px 22px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 16v4M17 16v4M7 8h10M7 12h6"/></svg><b style="font-size:17px">Photo ou PDF du panneau de chantier</b><br>JPEG, PNG ou PDF. Idéalement de face et bien nette : maître d'ouvrage, architecte, bureau d'études, entreprise<input type="file" id="sPh1" accept="image/*,application/pdf,.pdf" onchange="sigPanneau(this)"></label>
-     <div id="sAuto"><p class="muted" style="font-size:13px;margin:8px 0 0">📸 <b>Photographiez le panneau de face et de près</b>, bien net. Dès que vous ajoutez la photo ou le PDF du panneau (en français ou en arabe), le nom du projet et les intervenants se remplissent automatiquement. Vous pourrez les vérifier.</p></div>
+     <h2>1. Photos du chantier <span class="muted" style="font-family:var(--f-body);font-weight:500;font-size:14px">(jusqu'à 4)</span></h2>
+     <label class="drop" id="sDrop" style="border-color:var(--accent);background:#fffdf5;padding:24px 22px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 16v4M17 16v4M7 8h10M7 12h6"/></svg><b style="font-size:17px">Ajoutez jusqu'à 4 photos</b><br>Le panneau de chantier, la maquette ou des photos de l'avancement des travaux. JPEG, PNG ou PDF.<input type="file" id="sPh" accept="image/*,application/pdf,.pdf" multiple onchange="sigAjout(this)"></label>
+     <div class="thumbs" id="sThumbs"></div><p class="muted" id="sThumbsH" style="font-size:12.5px;margin:6px 0 0" hidden>Cliquez sur une photo pour en faire la <b>photo principale</b> du chantier (sinon, c'est le panneau).</p>
+     <div id="sAuto"><p class="muted" style="font-size:13px;margin:8px 0 0">📸 <b>Commencez par le panneau, photographié de face et de près</b>, bien net. Le site le repère parmi vos photos et remplit automatiquement le nom du projet et les intervenants (panneau en français ou en arabe). Vous pourrez les vérifier.</p></div>
      <h2>2. Le chantier</h2>
      <div class="field"><label for="sNom">Nom ou description du projet</label><input id="sNom" required minlength="2" maxlength="300" placeholder="Ex. : Immeuble R+8 boulevard Zerktouni"></div>
      <div class="row">
@@ -632,10 +634,8 @@ function vSignal(panneau){
      </div>
      <div class="field"><label for="sQ">Quartier ou adresse <span class="hint">(ou position GPS)</span></label><div style="display:flex;gap:8px"><input id="sQ" maxlength="300" placeholder="Ex. : Maârif, angle rue X"><button type="button" class="btn" onclick="getPos(this)">📍 Ma position</button></div></div>
      <div class="field"><span class="lab">Statut</span><div class="radios">${Object.entries(STATUTS).map(([k,s],i)=>`<label><input type="radio" name="st" value="${k}" ${i===1?"checked":""}>${s.l}</label>`).join("")}<label><input type="radio" name="st" value="">Je ne sais pas</label></div></div>
-     <h2>3. Autres photos et source</h2>
-
-     <label class="drop" style="padding:14px"><b>Autres photos du chantier</b> <span>(facultatif, 5 max)</span><input type="file" id="sPh2" accept="image/*" multiple onchange="this.parentElement.querySelector('b').textContent='✓ '+Math.min(5,this.files.length)+' photo(s)'"></label>
-     <div class="field" style="margin-top:14px"><label for="sSrc">Lien vers une source <span class="hint">(article, post LinkedIn, avis d'appel d'offres)</span></label><input id="sSrc" type="url" maxlength="1000" placeholder="https://"></div>
+     <h2>3. Source <span class="muted" style="font-family:var(--f-body);font-weight:500;font-size:14px">(facultatif)</span></h2>
+     <div class="field"><label for="sSrc">Lien vers une source <span class="hint">(article, post LinkedIn, avis d'appel d'offres)</span></label><input id="sSrc" type="url" maxlength="1000" placeholder="https://"></div>
      <h2>4. Intervenants <span class="muted" style="font-family:var(--f-body);font-weight:500;font-size:14px">(facultatif)</span></h2>
      <div class="row">${["Maître d'ouvrage","Architecte","Bureau d'études","Entreprise générale"].map((r,i)=>`<div class="field"><label for="sI${i}">${r}</label><input id="sI${i}" data-role="${esc(r)}" maxlength="200" placeholder="Nom de la société"></div>`).join("")}</div>
      <div class="row" id="sIx"></div>
@@ -700,10 +700,11 @@ async function uploadPhoto(file,folder){
 let SIG_PANNEAU=false;
 async function submitSignal(e){
   e.preventDefault();
-  if(SIG_PANNEAU&&!$("#sPh1").files.length){$("#sigErr").innerHTML='<div class="err">Ajoutez la photo (ou le PDF) du panneau de chantier : c\'est elle qui débloque votre accès.</div>';window.scrollTo({top:0,behavior:"smooth"});return}
+  if(SIG_PANNEAU&&!SIG_PH.length){$("#sigErr").innerHTML='<div class="err">Ajoutez la photo (ou le PDF) du panneau de chantier : c\'est elle qui débloque votre accès.</div>';window.scrollTo({top:0,behavior:"smooth"});return}
   const btn=$("#sBtn");btn.disabled=true;btn.textContent="Envoi en cours…";$("#sigErr").innerHTML="";
   try{
-    const files=[...$("#sPh1").files,...[...$("#sPh2").files].slice(0,5)];
+    const rang=x=>x.principale?2:(!SIG_PH.some(y=>y.principale)&&x.panneau?1:0);
+    const files=[...SIG_PH].sort((a,b)=>rang(b)-rang(a)).slice(0,4).map(x=>x.f);
     const photos=[];
     for(const f of files){btn.textContent=`Envoi des photos (${photos.length+1}/${files.length})…`;photos.push(await uploadPhoto(f,"signalements"))}
     const ints={};$$("[data-role]").forEach(i=>{if(i.value.trim())ints[i.dataset.role]=i.value.trim()});
@@ -1051,10 +1052,52 @@ const AUTO_WAIT=AUTO_BOX('<span class="spin" style="display:inline-block;width:1
 
 const AUTO_ETAPE=(n,t)=>AUTO_BOX(`<span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin:0 6px 0 0"></span>Lecture du panneau… étape ${Math.min(n+1,t)} sur ${t}. Les champs se remplissent au fur et à mesure ; vous pouvez continuer à remplir.`);
 /* Formulaire « Signaler un chantier » */
-async function sigPanneau(inp){
-  const f=inp.files[0],box=$("#sAuto");
-  inp.parentElement.querySelector("b").textContent=f?"✓ "+f.name:"Photo ou PDF du panneau de chantier";
-  if(!f||!box)return;
+/* Jusqu'à 4 photos (panneau, maquette, avancement) : le site repère celle du panneau et la lit */
+let SIG_PH=[],SIG_LECT=0;
+function sigThumbs(){
+  const el=$("#sThumbs");if(!el)return;
+  el.innerHTML=SIG_PH.map((p,i)=>`<div class="ph" title="Cliquez pour en faire la photo principale" style="cursor:pointer;outline:${p.principale?"3px solid var(--accent)":"none"};outline-offset:-3px" onclick="if(event.target.tagName!=='BUTTON'&&!event.target.classList.contains('main'))sigPrincipale(${i})">${p.principale?'<span style="position:absolute;top:3px;left:3px;background:var(--accent);color:#fff;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px">★ Principale</span>':""}${p.url?`<img src="${esc(p.url)}" alt="">`:`<div style="display:grid;place-items:center;height:100%;font-weight:700;color:#0e3468">PDF</div>`}${p.panneau?'<span class="main">Panneau</span>':`<span class="main" style="background:rgba(0,0,0,.55);cursor:pointer" title="Cliquez si c’est la photo du panneau : elle sera lue" onclick="sigChoix(${i})">Panneau ?</span>`}<button type="button" title="Retirer" onclick="sigRetire(${i})">×</button></div>`).join("");
+  const hh=$("#sThumbsH");if(hh)hh.hidden=SIG_PH.length<2;
+  const b=$("#sDrop b");if(b)b.textContent=SIG_PH.length?(SIG_PH.length<4?`✓ ${SIG_PH.length} photo${SIG_PH.length>1?"s":""} · en ajouter (${4-SIG_PH.length} de plus max)`:"✓ 4 photos (maximum atteint)"):"Ajoutez jusqu'à 4 photos";
+}
+function sigAjout(inp){
+  const fs=[...inp.files];inp.value="";
+  const place=4-SIG_PH.length;
+  if(fs.length>place)toast(place>0?`Maximum 4 photos : seules ${place} ont été ajoutées`:"Maximum 4 photos : retirez-en une pour en ajouter une autre");
+  fs.slice(0,Math.max(0,place)).forEach(f=>SIG_PH.push({f,url:isPdf(f)?"":URL.createObjectURL(f),panneau:false}));
+  sigThumbs();
+  if(!SIG_PH.some(p=>p.panneau))sigCherche();
+}
+function sigRetire(i){
+  const p=SIG_PH.splice(i,1)[0];if(p&&p.url)URL.revokeObjectURL(p.url);
+  sigThumbs();
+  if(p&&p.panneau){SIG_LECT++;$("#sAuto").innerHTML="";if(SIG_PH.length)sigCherche()}
+}
+function sigPrincipale(i){SIG_PH.forEach((p,j)=>p.principale=j===i);sigThumbs()}
+function sigChoix(i){SIG_PH.forEach((p,j)=>p.panneau=j===i);sigThumbs();sigLire(SIG_PH[i])}
+/* Lecture rapide de chaque nouvelle photo pour trouver le panneau, puis lecture complète de celle-ci */
+async function sigCherche(){
+  const box=$("#sAuto"),jeton=++SIG_LECT,cands=SIG_PH.filter(p=>!p.essai);
+  if(!cands.length||!box)return;
+  box.innerHTML=AUTO_BOX('<span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin:0 6px 0 0"></span>Recherche du panneau parmi vos photos…');
+  let best=null;
+  try{
+    for(const p of cands){
+      if(jeton!==SIG_LECT)return;
+      if(SIG_PH.length===1){best={p,sc:1};break}
+      const d=await ocrPasse("fra",await panImage(p.f,1600,false),3);p.essai=true;
+      const sc=d.nb*2+d.intervenants.length+(d.nom?1:0);
+      if(sc>0&&(!best||sc>best.sc))best={p,sc};
+    }
+  }catch(e){console.error(e)}
+  if(jeton!==SIG_LECT)return;
+  if(!best){box.innerHTML=AUTO_BOX("<b>Aucun panneau de chantier repéré</b> dans ces photos : rien n'a été rempli. Si vous avez une photo du panneau, ajoutez-la (de face et de près), ou cliquez sur « Lire » sur la bonne photo.");return}
+  SIG_PH.forEach(p=>p.panneau=p===best.p);sigThumbs();sigLire(best.p,jeton);
+}
+async function sigLire(p,jeton){
+  const box=$("#sAuto");if(!box||!p)return;
+  if(jeton==null)jeton=++SIG_LECT;
+  const f=p.f,actuel=()=>jeton===SIG_LECT&&SIG_PH.includes(p);
   box.innerHTML=AUTO_WAIT;
   const remplir=d=>{
     const res=intsPanneau(d);
@@ -1074,9 +1117,9 @@ async function sigPanneau(inp){
     return res;
   };
   try{
-    const d=await lirePanneau(f,(d,n,t)=>{if(inp.files[0]!==f)return;remplir(d);box.innerHTML=AUTO_ETAPE(n,t)});if(inp.files[0]!==f)return;
+    const d=await lirePanneau(f,(d,n,t)=>{if(!actuel())return;remplir(d);box.innerHTML=AUTO_ETAPE(n,t)});if(!actuel())return;
     box.innerHTML=AUTO_BOX(msgPanneau(d,remplir(d)),d.nature==="panneau");
-  }catch(e){console.error(e);if(inp.files[0]===f)box.innerHTML=AUTO_BOX("La lecture automatique n'a pas fonctionné ("+esc(e.message||e)+"). Remplissez les champs à la main.")}
+  }catch(e){console.error(e);if(actuel())box.innerHTML=AUTO_BOX("La lecture automatique n'a pas fonctionné ("+esc(e.message||e)+"). Remplissez les champs à la main.")}
 }
 
 /* Éditeur de chantier (équipe) */
@@ -2098,6 +2141,21 @@ function bienvenue(){
 window.addEventListener("hashchange",route);
 
 /* ---------- Visuel LinkedIn du membre ---------- */
+/* Photo principale : le membre qui a partagé le chantier, ou l'équipe */
+const canPhotoP=c=>!!c&&(IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide"&&c.raw&&c.raw.auteur_id===MEMBRE.user_id));
+function openPhotoP(cid){
+  const c=CH.find(x=>x.id===cid);if(!canPhotoP(c))return;
+  openModal(`<h2>Photo principale</h2><p>Cliquez sur la photo à mettre en avant. Elle s'affichera sur la carte du chantier, en haut de la fiche et quand la fiche est partagée.</p>
+   <div class="thumbs" style="gap:10px">${c.photos.map((u,i)=>`<div class="ph" style="width:150px;height:112px;cursor:pointer;outline:${i===0?"3px solid var(--accent)":"none"};outline-offset:-3px" onclick="setPhotoP(${cid},${i},this)"><img src="${esc(u)}" alt="Photo ${i+1}">${i===0?'<span class="main">Principale</span>':""}</div>`).join("")}</div>`);
+}
+async function setPhotoP(cid,i,el){
+  const c=CH.find(x=>x.id===cid);if(!c||i===0){closeModal();return}
+  el.style.opacity=".5";
+  const {data,error}=await sb.rpc("photo_principale",{cid,idx:i+1});
+  if(error){el.style.opacity="";toast(/photo_principale/.test(error.message||"")?"Fonction pas encore installée : exécutez 18-photo-principale.sql dans Supabase.":"Impossible : "+(error.message||error));return}
+  c.photos=data||[c.photos[i],...c.photos.filter((_,j)=>j!==i)];if(c.raw)c.raw.photos=c.photos;
+  closeModal();toast("Photo principale enregistrée");route();
+}
 const canVisuel=c=>!!c&&c.publie&&(IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide"&&c.raw&&c.raw.auteur_id===MEMBRE.user_id));
 function liIdentity(){
   const u=SESSION&&SESSION.user;if(!u)return null;
@@ -2128,6 +2186,7 @@ async function openVisuel(cid){
     name:IS_ADMIN?(c.raw.auteur_nom||""):(li&&li.name)||(MEMBRE&&MEMBRE.nom)||""});
   openModal(`<h2>Mon visuel LinkedIn</h2><p>Une image aux couleurs de BTP Direct, prête à publier sur LinkedIn.</p>
    <canvas id="visC" width="1080" height="1350" style="width:100%;max-width:340px;display:block;margin:0 auto 14px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18)"></canvas>
+   ${c.photos.length>1?`<div style="margin:0 0 14px"><span class="lab" style="display:block;font-size:14px;font-weight:600;margin-bottom:6px">Photo du chantier sur l'image</span><div class="thumbs" id="visBgs" style="margin-top:0">${c.photos.map((u,i)=>`<div class="ph" style="cursor:pointer;outline:${i===0?"3px solid var(--accent)":"none"};outline-offset:-3px" onclick="visBg(${i})"><img src="${esc(u)}" alt="Photo ${i+1}"></div>`).join("")}</div></div>`:""}
    <label class="check"><input type="checkbox" id="visN" checked onchange="VIS.showName=this.checked;drawVisuel()">Afficher ${IS_ADMIN?"le":"mon"} nom</label>
    <div class="field" id="visNF"><input id="visName" maxlength="60" value="${esc(VIS.name)}" oninput="VIS.name=this.value;drawVisuel()" placeholder="Prénom Nom"></div>
    <label class="check"><input type="checkbox" id="visP" checked onchange="VIS.showPhoto=this.checked;drawVisuel()">Afficher ${IS_ADMIN?"la":"ma"} photo de profil</label>
@@ -2144,6 +2203,12 @@ async function openVisuel(cid){
   VIS.logo=lg;VIS.bg=bg;
   if(li&&li.picture)VIS.photo=await imgFrom(li.picture);
   drawVisuel();
+}
+async function visBg(i){
+  const c=CH.find(x=>x.id===VIS.cid);if(!c||!c.photos[i])return;
+  $$("#visBgs .ph").forEach((el,j)=>el.style.outline=j===i?"3px solid var(--accent)":"none");
+  const im=await imgFrom(c.photos[i]);if(!im)return toast("Photo impossible à charger. Choisissez-en une autre.");
+  VIS.bg=im;drawVisuel();
 }
 async function usePhoto(src){toast("Chargement de la photo…");const im=await imgFrom(src);if(!im)return toast("Photo impossible à charger. Choisissez-en une autre.");VIS.photo=im;VIS.showPhoto=true;const p=$("#visP");if(p)p.checked=true;drawVisuel()}
 function drawVisuel(){
