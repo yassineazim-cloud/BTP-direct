@@ -1726,8 +1726,9 @@ function liIdentity(){
   const d=id.identity_data||{};
   return {name:d.name||[d.given_name,d.family_name].filter(Boolean).join(" "),picture:d.picture||d.avatar_url||""};
 }
-async function connectLinkedIn(cid){
-  const {error}=await sb.auth.linkIdentity({provider:"linkedin_oidc",options:{redirectTo:location.origin+location.pathname+"?visuel="+cid}});
+async function connectLinkedIn(cid,publier){
+  const opts={redirectTo:location.origin+location.pathname+"?visuel="+cid+(publier?"&publier=1":""),scopes:"openid profile email w_member_social"};
+  const {error}=liIdentity()?await sb.auth.signInWithOAuth({provider:"linkedin_oidc",options:opts}):await sb.auth.linkIdentity({provider:"linkedin_oidc",options:opts});
   if(error){console.error(error);toast(IS_ADMIN&&/manual linking/i.test(error.message||"")?"Dans Supabase › Authentication, activez « Allow manual linking », puis réessayez.":"La connexion LinkedIn n'est pas encore disponible. Choisissez une photo à la main.")}
 }
 const VIS={cid:null,photo:null,bg:null,logo:null,name:"",showName:true,showPhoto:true};
@@ -1756,10 +1757,10 @@ async function openVisuel(cid){
     <label class="btn" style="cursor:pointer">Choisir une photo<input type="file" accept="image/*" hidden onchange="if(this.files[0])usePhoto(this.files[0])"></label>
    </div>
    <div style="display:grid;gap:8px">
-    <button class="btn primary lg" onclick="dlVisuel()">⬇ Télécharger l'image</button>
-    <button class="btn" onclick="copyPost(${cid})">Copier le texte du post</button>
+    <button class="btn lg" style="background:#0a66c2;border-color:#0a66c2;color:#fff" onclick="shareLinkedIn(${cid})">in · Publier sur LinkedIn</button>
+    <button class="btn" onclick="dlVisuel()">⬇ Télécharger l'image</button>
    </div>
-   <p class="fine">Publiez ensuite l'image sur LinkedIn avec le texte copié. Votre photo sert seulement à créer l'image : elle n'est pas enregistrée sur le site.</p>`);
+   <p class="fine">Le bouton bleu publie l'image et son texte sur votre profil LinkedIn. Vous pouvez relire et modifier le texte avant. Votre photo sert seulement à créer l'image : elle n'est pas enregistrée sur le site.</p>`);
   const [lg,bg]=await Promise.all([imgFrom("logo.webp"),imgFrom(c.photos[0])]);
   VIS.logo=lg;VIS.bg=bg;
   if(li&&li.picture)VIS.photo=await imgFrom(li.picture);
@@ -1824,15 +1825,59 @@ function drawVisuel(){
   x.fillStyle=RED;x.fillRect(0,1236,W,114);x.fillStyle="#fff";x.font=F(800,33,"d");x.fillText("L'actualité des chantiers au Maroc",60,1305);
   x.font=F(700,25);x.textAlign="right";x.fillText("Rejoignez BTP Direct",1020,1303);x.textAlign="left";
   const nf=$("#visNF");if(nf)nf.hidden=!VIS.showName;
+  VIS.blob=null;clearTimeout(VIS.bt);VIS.bt=setTimeout(()=>{try{cv.toBlob(b=>{VIS.blob=b},"image/png")}catch(e){}},250);
 }
 function dlVisuel(){
   const cv=$("#visC"),c=CH.find(x=>x.id===VIS.cid);if(!cv||!c)return;
   try{cv.toBlob(b=>{if(!b)return toast("Téléchargement impossible sur cet appareil.");const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`btp-direct-${slugify(c.nom)}.png`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast("Image téléchargée")},"image/png")}
   catch(e){console.error(e);toast("La photo du chantier bloque le téléchargement. Réessayez sans photo.")}
 }
+function postTexte(c){
+  return `🏗️ ${c.nom} · ${vNom(c.v)}\n\nJe suis fier de partager ce chantier sur BTP Direct, la communauté du BTP, de la construction et de l'architecture au Maroc 🇲🇦\n\nSur BTP Direct, tous les chantiers du Maroc sont au même endroit : qui construit quoi, où et avec qui.\n\n👉 Découvrez ce chantier et ses intervenants : ${shareUrl(c.id)}\n\n#BTP #Construction #Architecture #Maroc #${slugify(vNom(c.v)).replace(/-/g,"")} #BTPDirect`;
+}
+function liToken(){try{const o=JSON.parse(sessionStorage.getItem("btp_li")||"null");return o&&o.e>Date.now()&&o.u===(SESSION&&SESSION.user.id)?o.t:null}catch(e){return null}}
+function saveLiToken(s){try{if(s&&s.provider_token)sessionStorage.setItem("btp_li",JSON.stringify({t:s.provider_token,u:s.user.id,e:Date.now()+50*60000}))}catch(e){}}
+const estMobile=()=>/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+function shareLinkedIn(cid){
+  const c=CH.find(x=>x.id===cid);if(!c)return;
+  const t=postTexte(c);
+  if(estMobile()&&VIS.blob&&navigator.canShare){
+    const f=new File([VIS.blob],`btp-direct-${slugify(c.nom)}.png`,{type:"image/png"});
+    if(navigator.canShare({files:[f]})){
+      try{navigator.clipboard.writeText(t).catch(()=>{})}catch(e){}
+      navigator.share({files:[f],text:t,title:c.nom}).catch(()=>{});
+      toast("Choisissez LinkedIn : l'image et le texte sont prêts");return;
+    }
+  }
+  openPublier(cid);
+}
+function openPublier(cid,txt){
+  const c=CH.find(x=>x.id===cid);if(!c)return;
+  const cv=$("#visC");if(cv){try{VIS.jpg=cv.toDataURL("image/jpeg",0.9)}catch(e){VIS.jpg=null}}
+  if(!VIS.jpg)return toast("La photo du chantier empêche la publication. Décochez-la ou réessayez.");
+  const tok=liToken();
+  openModal(`<h2>Publier sur LinkedIn</h2><p>Relisez votre post, modifiez-le si vous voulez, puis publiez.</p>
+   <div style="display:grid;grid-template-columns:110px 1fr;gap:14px;align-items:start"><img src="${VIS.jpg}" alt="" style="width:110px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.15)"><textarea id="liTxt" maxlength="2900" style="width:100%;min-height:230px;font-size:14px">${esc(txt||postTexte(c))}</textarea></div>
+   <div id="liErr" style="margin-top:10px"></div>
+   ${tok?`<button class="btn lg" id="liBtn" style="width:100%;margin-top:12px;background:#0a66c2;border-color:#0a66c2;color:#fff" onclick="publierLinkedIn(${cid})">in · Publier maintenant</button>`
+     :`<button class="btn lg" style="width:100%;margin-top:12px;background:#0a66c2;border-color:#0a66c2;color:#fff" onclick="try{sessionStorage.setItem('btp_li_txt',$('#liTxt').value)}catch(e){};connectLinkedIn(${cid},true)">in · Connecter LinkedIn et publier</button><p class="fine">LinkedIn vous demande une seule fois l'autorisation de publier pour vous. BTP Direct ne publie rien sans votre clic.</p>`}
+   <button class="btn" style="width:100%;margin-top:8px" onclick="openVisuel(${cid})">← Revenir au visuel</button>`);
+}
+async function publierLinkedIn(cid){
+  const c=CH.find(x=>x.id===cid),b=$("#liBtn"),tok=liToken(),txt=$("#liTxt").value.trim();
+  if(!c||!txt)return;if(!tok)return openPublier(cid,txt);
+  b.disabled=true;b.textContent="Publication en cours…";$("#liErr").innerHTML="";
+  let r,d={};
+  try{r=await fetch("/api/linkedin-post",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:tok,text:txt,title:c.nom,image:VIS.jpg})});d=await r.json().catch(()=>({}))}catch(e){r=null}
+  if(r&&r.ok&&d.ok){
+    openModal(`<div class="form success" style="box-shadow:none;padding:10px 0"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="border:0;padding:0">Publié sur LinkedIn !</h2><p>Votre chantier est en ligne sur votre profil. Merci de faire grandir la communauté BTP Direct.</p><a class="btn primary" href="${esc(d.url)}" target="_blank" rel="noopener">Voir mon post</a></div>`);return}
+  if(r&&r.status===401){try{sessionStorage.removeItem("btp_li")}catch(e){}return openPublier(cid,txt)}
+  $("#liErr").innerHTML=`<div class="err">${r&&r.status===403?"LinkedIn refuse la publication : l'autorisation de publier n'est pas encore activée pour BTP Direct. Prévenez l'équipe.":"La publication n'a pas abouti. Réessayez dans un instant."}</div>`;
+  b.disabled=false;b.textContent="in · Publier maintenant";
+}
 async function copyPost(cid){
   const c=CH.find(x=>x.id===cid);if(!c)return;
-  const t=`🏗️ ${c.nom} · ${vNom(c.v)}\n\nJ'ai partagé ce chantier sur BTP Direct, la communauté du BTP, de la construction et de l'architecture au Maroc.\n\n👉 Découvrez qui le construit : ${shareUrl(c.id)}\n\n#BTP #Construction #Maroc #${slugify(vNom(c.v)).replace(/-/g,"")}`;
+  const t=postTexte(c);
   try{await navigator.clipboard.writeText(t);toast("Texte copié : collez-le dans votre post LinkedIn")}catch(e){openModal(`<h2>Texte du post</h2><textarea style="width:100%;min-height:220px" readonly>${esc(t)}</textarea>`)}
 }
 
@@ -1845,17 +1890,17 @@ async function copyPost(cid){
   if(!CFG.SUPABASE_URL||!CFG.SUPABASE_ANON_KEY){$("#app").innerHTML=vSetup("Renseignez l'adresse et la clé Supabase dans le fichier <b>config.js</b>.");return}
   if(!window.supabase){$("#app").innerHTML=vSetup("Impossible de charger Supabase. Vérifiez votre connexion internet puis rechargez la page.");return}
   sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
-  sb.auth.onAuthStateChange((ev,session)=>{
+  sb.auth.onAuthStateChange((ev,session)=>{saveLiToken(session);
     SESSION=session;
     if(ev==="PASSWORD_RECOVERY"){setTimeout(()=>{location.hash="#/";newPasswordModal()},300)}
   });
   try{
-    const {data}=await sb.auth.getSession();SESSION=data.session;
+    const {data}=await sb.auth.getSession();SESSION=data.session;saveLiToken(SESSION);
     await checkAdmin();await refresh();
   }catch(e){console.error(e);$("#app").innerHTML=vSetup("Connexion à la base impossible : "+esc(e.message||e)+". Vérifiez que le script d'installation a bien été lancé dans Supabase.");return}
   READY=true;
-  const visQ=new URLSearchParams(location.search).get("visuel"),liErr=/error_description=([^&]+)/.exec(location.hash);
-  if(visQ){history.replaceState(null,"",location.pathname+"#/chantier/"+(+visQ||""));route();if(liErr)toast("LinkedIn n'a pas pu être connecté : "+decodeURIComponent(liErr[1].replace(/\+/g," ")));else setTimeout(()=>openVisuel(+visQ),300);return}
+  const PUB_Q=new URLSearchParams(location.search).get("publier"),visQ=new URLSearchParams(location.search).get("visuel"),liErr=/error_description=([^&]+)/.exec(location.hash);
+  if(visQ){history.replaceState(null,"",location.pathname+"#/chantier/"+(+visQ||""));route();if(liErr)toast("LinkedIn n'a pas pu être connecté : "+decodeURIComponent(liErr[1].replace(/\+/g," ")));else{const pub=PUB_Q;setTimeout(async()=>{await openVisuel(+visQ);if(pub){let t=null;try{t=sessionStorage.getItem("btp_li_txt");sessionStorage.removeItem("btp_li_txt")}catch(e){}setTimeout(()=>openPublier(+visQ,t),900)}},300)}return}
   if(/access_token|type=recovery/.test(location.hash))history.replaceState(null,"",location.pathname+(IS_ADMIN?"#/admin":"#/"));
   route();
 })();
