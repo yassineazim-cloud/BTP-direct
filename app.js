@@ -621,7 +621,10 @@ function vSignal(panneau){
    <div class="form-wrap">
     <form class="form" id="sigForm" onsubmit="submitSignal(event)">
      <div id="sigErr"></div>
-     <h2>Le chantier</h2>
+     <h2>1. Commencez par le panneau</h2>
+     <label class="drop" style="border-color:var(--accent);background:#fffdf5;padding:28px 22px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 16v4M17 16v4M7 8h10M7 12h6"/></svg><b style="font-size:17px">Photo ou PDF du panneau de chantier</b><br>JPEG, PNG ou PDF. Idéalement de face et bien nette : maître d'ouvrage, architecte, bureau d'études, entreprise<input type="file" id="sPh1" accept="image/*,application/pdf,.pdf" onchange="sigPanneau(this)"></label>
+     <div id="sAuto"><p class="muted" style="font-size:13px;margin:8px 0 0">📸 <b>Photographiez le panneau de face et de près</b>, bien net. Dès que vous ajoutez la photo ou le PDF du panneau (en français ou en arabe), le nom du projet et les intervenants se remplissent automatiquement. Vous pourrez les vérifier.</p></div>
+     <h2>2. Le chantier</h2>
      <div class="field"><label for="sNom">Nom ou description du projet</label><input id="sNom" required minlength="2" maxlength="300" placeholder="Ex. : Immeuble R+8 boulevard Zerktouni"></div>
      <div class="row">
       <div class="field"><label for="sType">Type</label><select id="sType">${TYPES.map(t=>`<option>${esc(t)}</option>`).join("")}</select></div>
@@ -629,17 +632,15 @@ function vSignal(panneau){
      </div>
      <div class="field"><label for="sQ">Quartier ou adresse <span class="hint">(ou position GPS)</span></label><div style="display:flex;gap:8px"><input id="sQ" maxlength="300" placeholder="Ex. : Maârif, angle rue X"><button type="button" class="btn" onclick="getPos(this)">📍 Ma position</button></div></div>
      <div class="field"><span class="lab">Statut</span><div class="radios">${Object.entries(STATUTS).map(([k,s],i)=>`<label><input type="radio" name="st" value="${k}" ${i===1?"checked":""}>${s.l}</label>`).join("")}<label><input type="radio" name="st" value="">Je ne sais pas</label></div></div>
-     <h2>Photos et source</h2>
-     <label class="drop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M7 16v4M17 16v4M7 8h10M7 12h6"/></svg><b>Photo ou PDF du panneau de chantier</b><br>JPEG, PNG ou PDF. Idéalement lisible : autorisation, maître d'ouvrage, architecte, entreprises<input type="file" id="sPh1" accept="image/*,application/pdf,.pdf" onchange="sigPanneau(this)"></label>
-     <div id="sAuto"><p class="muted" style="font-size:13px;margin:8px 0 0">📷 Astuce : dès que vous ajoutez la photo ou le PDF du panneau (en français ou en arabe), le nom du projet et les intervenants se remplissent automatiquement. Vous pourrez les vérifier.</p></div>
-     <div style="height:12px"></div>
+     <h2>3. Autres photos et source</h2>
+
      <label class="drop" style="padding:14px"><b>Autres photos du chantier</b> <span>(facultatif, 5 max)</span><input type="file" id="sPh2" accept="image/*" multiple onchange="this.parentElement.querySelector('b').textContent='✓ '+Math.min(5,this.files.length)+' photo(s)'"></label>
      <div class="field" style="margin-top:14px"><label for="sSrc">Lien vers une source <span class="hint">(article, post LinkedIn, avis d'appel d'offres)</span></label><input id="sSrc" type="url" maxlength="1000" placeholder="https://"></div>
-     <h2>Intervenants connus <span class="muted" style="font-family:var(--f-body);font-weight:500;font-size:14px">(facultatif)</span></h2>
+     <h2>4. Intervenants <span class="muted" style="font-family:var(--f-body);font-weight:500;font-size:14px">(facultatif)</span></h2>
      <div class="row">${["Maître d'ouvrage","Architecte","Bureau d'études","Entreprise générale"].map((r,i)=>`<div class="field"><label for="sI${i}">${r}</label><input id="sI${i}" data-role="${esc(r)}" maxlength="200" placeholder="Nom de la société"></div>`).join("")}</div>
      <div class="row" id="sIx"></div>
      <div class="field"><label for="sNote">Autres informations</label><textarea id="sNote" maxlength="5000" placeholder="Montant, dates, sous-traitants, avancement…"></textarea></div>
-     <h2>Vous</h2>
+     <h2>5. Vous</h2>
      <div class="row"><div class="field"><label for="sName">Nom</label><input id="sName" maxlength="200" placeholder="Prénom Nom" value="${esc(MEMBRE&&MEMBRE.nom||"")}"></div><div class="field"><label for="sTel">Téléphone ou e-mail</label><input id="sTel" maxlength="200" placeholder="Pour vous recontacter si besoin" value="${esc(MEMBRE&&(MEMBRE.telephone||MEMBRE.email)||"")}"></div></div>
      <label class="check"><input type="checkbox" id="sCite" checked>Citer mon nom comme contributeur sur la fiche publiée</label>
      <button class="btn primary lg" style="width:100%" id="sBtn">Envoyer pour vérification</button>
@@ -729,15 +730,15 @@ async function submitSignal(e){
 const PAN_LAB=[
  ["mod",/^(maitre|maitrise) d.?ouvrage delegu\w*|^m\.? ?o\.? ?d\b/],
  ["mo",/^(maitre|maitrise) d.?ouvrage|^m\.? ?o\b|^proprietaire|^promoteur|^amenageur/],
- ["archi",/^(cabinet d.?)?architec\w*/],
- ["bc",/^bureaux? de contr\w*|^contr\w* technique/],
- ["bet",/^bureaux? d.?etudes?( techniques?)?|^b\.? ?e\.? ?t\b|^ingenieurs?( conseils?)?\b|^etudes? techniques?/],
+ ["archi",/^(cabinet d.?)?architectes?\b|^(maitre|maitrise) d.?(oe|œ)uvre/],
+ ["bc",/^bureaux? de contr\w*|^contr\w* (technique|topographique)|^topograph\w*|^geometre/],
+ ["bet",/^bureaux? d.?etudes?( techniques?)?|^b\.? ?e\.? ?t\b|^ingenieurs?( conseils?)?\b|^etudes? techniques?|^bureaux? d.?assistance techniques?|^assistance technique|^a\.? ?m\.? ?o\b|^bureaux? d.?ingenierie/],
  ["labo",/^laboratoire\w*/],
  ["st",/^sous.?traitan\w*|^lot\b[^:]*/],
  ["ent",/^entreprises?( generale| titulaire| adjudicataire)?|^titulaire|^adjudicataire|^entrepreneur|^realisation|^travaux realises par/],
- ["nom",/^projet|^objet|^intitule|^operation|^nature (des|du) (travaux|projet)|^designation/],
+ ["nom",/^(projet|objet|intitule|operation|nature (des|du) (travaux|projet)|designation)\s*:/],
  ["adr",/^adresse|^situation|^localisation|^lieu|^site|^emplacement/],
- ["ville",/^commune( urbaine| rurale)?( de)?|^ville|^prefecture|^province/],
+ ["ville",/^(commune( urbaine| rurale)?|ville|province)( de)?\s*:/],
  ["aut",/^(n\w? ?d.?)?autorisation\w*|^permis de construire|^marche n\w*|^appel d.?offres?/],
  ["mt",/^montant\w*|^cout\w*|^budget/],
  ["delai",/^delai\w*|^duree\w*|^date (de )?(debut|demarrage|commencement|ouverture)|^demarrage/],
@@ -746,16 +747,16 @@ const PAN_LAB=[
 /* Libellés en arabe (texte normalisé : sans voyelles, أ/إ/آ → ا, ة → ه, ى → ي) */
 const E="(?=[\\s:.\\-]|$)";
 const PAN_LAB_AR=[
- ["mod",new RegExp("^صاحب المشروع المنتدب"+E)],
+ ["mod",new RegExp("^(صاحب )?المشروع (المنتدب|المتندب)"+E)],
  ["mo",new RegExp("^(صاحب المشروع|صاحبه المشروع|المالك|الجهه المالكه|المنعش العقاري)"+E)],
- ["archi",new RegExp("^(ال)?مهندس(ه)? (ال)?معماري(ه)?"+E)],
+ ["archi",new RegExp("^(ال)?مهندس(ه)? (ال)?معماري(ه)?"+E+"|^التصميم الهندسي( والمعماري)?")],
  ["bc",new RegExp("^مكتب (ال)?مراقب(ه|ة)"+E)],
  ["bet",new RegExp("^مكتب (ال)?دراسات( التقنيه)?"+E)],
  ["labo",new RegExp("^(ال)?مختبر"+E)],
  ["ent",new RegExp("^(ال)?مقاول(ه)?( المكلفه( بالانجاز)?)?|^(ال)?شركه (المكلفه )?(بال)?انجاز")],
- ["nom",new RegExp("^(المشروع|مشروع|الموضوع|موضوع)"+E)],
+ ["nom",/^(المشروع|مشروع|الموضوع|موضوع)\s*:/],
  ["adr",new RegExp("^(العنوان|الموقع)"+E)],
- ["ville",new RegExp("^(الجماعه|جماعه|المدينه|العماله|عماله|الاقليم|اقليم)"+E)],
+ ["ville",/^(الجماعه|جماعه|المدينه|العماله|عماله|الاقليم|اقليم)\s*:/],
  ["aut",new RegExp("^(رقم )?(رخصه البناء|رخصه|الصفقه رقم|صفقه رقم)"+E)],
  ["mt",new RegExp("^(المبلغ|مبلغ الصفقه|الكلفه|التكلفه|كلفه المشروع)"+E)],
  ["delai",new RegExp("^(المده|مده الانجاز|اجل الانجاز|تاريخ (بدء|انطلاق) الاشغال)"+E)],
@@ -765,38 +766,178 @@ const VILLES_AR={"الدار البيضاء":"Casablanca","البيضاء":"Casa
 const PAN_ROLE={mo:"Maître d'ouvrage",mod:"Maître d'ouvrage délégué",archi:"Architecte",bet:"Bureau d'études",bc:"Bureau de contrôle",labo:"Laboratoire",ent:"Entreprise générale",st:"Sous-traitant"};
 const PAN_TYPES=[["École",/مدرس|ثانوي|اعدادي|جامع|كليه|ecole|lycee|college|scolaire|universit|faculte|creche|enseignement/],["Santé",/مستشفي|مركز صحي|مستوصف|hopital|hospital|sante|clinique|dispensaire|medical/],["Hôtellerie",/فندق|hotel|touristique|riad|resort/],["Bureaux",/bureaux|siege|administrati/],["Commerce",/commerc|magasin|mall|souk|marche couvert|centre commercial/],["Équipement sportif",/sport|stade|piscine|salle couverte|terrain de/],["Équipement culturel",/cultur|theatre|musee|bibliotheque|mosquee|cinema/],["Industrie",/usine|industri|entrepot|hangar|logistique/],["Route & ouvrage d'art",/طريق|قنطره|route|autoroute|pont|tremie|echangeur|ouvrage d.?art|voirie/],["Aménagement urbain",/amenagement|lotissement|mise a niveau|requalification|place|parc urbain|corniche/],["Infrastructure",/assainissement|eau potable|station|reseau|barrage|gare|port|aeroport|tramway/],["Logement",/سكن|عماره|اقامه|شقق|logement|habitation|residen|immeuble|villa|appartement|r ?\+ ?\d/]];
 const panTrim=s=>String(s||"").replace(/^[\s:;.,\-–—|_=»«"']+/,"").replace(/[|_=»«]+/g," ").replace(/\s{2,}/g," ").replace(/[\s:;.,\-–—]+$/,"").trim();
-const panClean=s=>panTrim(String(s||"").replace(/\b(t[eé]l|gsm|fax|e-?mail)\b.*$/i,"").replace(/(\+?\d[\d .\-]{7,}\d)/g,""));
+const panClean=s=>panTrim(String(s||"").replace(/^[A-Z][a-z]?\s+(?=[A-Z][A-Za-z]{3})/,"").replace(/\b(t[eé]l|gsm|fax|e-?mail)\b.*$/i,"").replace(/(\+?\d[\d .\-]{7,}\d)/g,"").replace(/(\s+[^\sA-Za-zÀ-ÿ\u0621-\u064A]{1,4})+\s*$/,""));
 const panOk=s=>s.length>=2&&s.length<=160&&(s.match(/[A-Za-zÀ-ÿ\u0621-\u064A]/g)||[]).length>=Math.max(2,s.length*.5);
-function panLabel(l){
-  if(/[\u0600-\u06FF]/.test(l.slice(0,6))){const a=arNorm(l);for(const [k,re] of PAN_LAB_AR){const m=a.match(re);if(m)return [k,m[0].length,a]}return null}
-  const n=norm(l).replace(/[’`´]/g,"'");for(const [k,re] of PAN_LAB){const m=n.match(re);if(m)return [k,m[0].length]}return null}
-function analysePanneau(text){
-  const L=String(text||"").split(/\n/).map(s=>s.trim()).filter(s=>s.length>1);
-  const d={intervenants:[],nom:null,ville:null,quartier:null,type:null,montant:null,delai:null,autorisation:null,nb:0};
-  const other={};
-  for(let i=0;i<L.length;i++){
-    const lab=panLabel(L[i]);if(!lab)continue;
-    const [k,len,src]=lab;d.nb++;
-    const cl=PAN_ROLE[k]?panClean:panTrim,ok=PAN_ROLE[k]?panOk:(s=>s.length>=1&&s.length<=200&&/[A-Za-z0-9À-ÿ\u0621-\u064A]/.test(s));
-    const c=L[i].search(/[:：]/);
-    let v=cl(src?(c>0?L[i].slice(c+1):src.slice(len)):L[i].slice(len));
-    if(k==="st"&&/^lot\b/i.test(norm(L[i]))){const c=L[i].indexOf(":");v=c>0?cl(L[i].slice(c+1)):""}
-    if(!ok(v)&&L[i+1]&&!panLabel(L[i+1])){v=cl(L[i+1]);i++}
-    if(k==="aut")v=v.replace(/^(n\s*[°ºo]|رقم)\s*[:.]?\s*/i,"");
-    if(!ok(v))continue;
-    if(PAN_ROLE[k]){v.split(/\s+[\/+&]\s+|\s*;\s*/).map(panClean).filter(panOk).forEach(n=>d.intervenants.push({role:PAN_ROLE[k],nom:n}))}
-    else if(!other[k])other[k]=v;
+const PAN_ROLE_KEYS=["mod","mo","archi","bc","bet","labo","ent","st"];
+const PAN_ADDR=/\b(rue|bd|boulevard|avenue|av|angle|tel|tél|fax|gsm|mail|email|e-mail|www|http|imm|immeuble|res|résidence|residence|rdc|appt?|bp|n°|lot|km|route de|quartier|hay|cite|cité)\b|@|\.com|\.ma\b|\d{5}/i;
+const PAN_NOISE=/royaume|excus|gene occasionn|gêne occasionn|chantier interdit|port du casque|danger|interdit au public|panneau de chantier|المملكه المغربيه|نعتذر/i;
+const PAN_ENTETE=/ministere|ministère|region|région|prefecture|préfecture|wilaya/i;
+const PAN_TITRE=/^(projet|travaux|construction|reconstruction|realisation|amenagement|extension|rehabilitation|edification|creation|mise a niveau|renforcement|achevement|equipement|elargissement|dedoublement|refection|restructuration|programme)\b|^(مشروع|اشغال|بناء|تشييد|انجاز|تهيئه|اعاده)/;
+const PAN_LIAISON=/(\b(de|du|des|la|le|les|et|en|a|au|aux|pour|sur|d|l)|[,'’\-&])$/i;
+const isAr=s=>/[؀-ۿ]/.test(s);
+const nAny=s=>isAr(s)?arNorm(s):norm(s).replace(/[’`´]/g,"'");
+/* Texte brut (PDF, tests) → lignes sans position */
+function panLignes(src){
+  if(Array.isArray(src))return src;
+  return String(src||"").split(/\n/).map(s=>s.trim()).filter(s=>s.length>1).map((t,i)=>({w:t.split(/\s+/).map((x,j)=>({t:x,c:90,x0:j*100,x1:j*100+90,y0:i*40,y1:i*40+30})),i}));
+}
+/* Résultat Tesseract → lignes avec mots, positions et confiance ; on retire les mots douteux en bord de ligne */
+function panDepuisOcr(data){
+  const L=[];
+  for(const b of (data&&data.blocks)||[])for(const p of b.paragraphs||[])for(const l of p.lines||[]){
+    let w=(l.words||[]).filter(x=>x.text&&x.text.trim()).map(x=>({t:x.text.trim(),c:x.confidence,x0:x.bbox.x0,x1:x.bbox.x1,y0:x.bbox.y0,y1:x.bbox.y1}));
+    while(w.length&&w[0].c<50)w.shift();while(w.length&&w[w.length-1].c<50)w.pop();
+    w=w.filter(x=>x.c>=15);
+    if(w.length&&w.map(x=>x.t).join("").replace(/[^A-Za-zÀ-ÿء-ي0-9]/g,"").length>=2)L.push({w});
   }
-  d.nom=other.nom||null;d.quartier=other.adr||null;d.montant=other.mt||null;d.autorisation=other.aut||null;
+  return L;
+}
+function panPrep(L){
+  L.forEach(l=>{while(l.w.length>1&&(!/[A-Za-zÀ-ÿ\u0621-\u064A0-9]/.test(l.w[0].t)||(l.w[0].t.length===1&&!/\d/.test(l.w[0].t))))l.w.shift();while(l.w.length>1&&!/[A-Za-zÀ-ÿ\u0621-\u064A0-9)]/.test(l.w[l.w.length-1].t))l.w.pop()});
+  L.forEach((l,i)=>{l.i=i;l.t=l.w.map(x=>x.t).join(" ");l.x0=Math.min(...l.w.map(x=>x.x0));l.x1=Math.max(...l.w.map(x=>x.x1));
+    l.y0=Math.min(...l.w.map(x=>x.y0));l.y1=Math.max(...l.w.map(x=>x.y1));l.yc=(l.y0+l.y1)/2;
+    const hs=l.w.filter(x=>/[A-Za-zÀ-ÿء-ي]{2}/.test(x.t)).map(x=>x.y1-x.y0).sort((a,b)=>a-b);l.h=hs.length?hs[hs.length>>1]:l.y1-l.y0;
+    l.conf=l.w.reduce((a,x)=>a+x.c,0)/l.w.length;l.used=false;l.labs=panLabels(l)});
+  return L;
+}
+/* Cherche les rubriques dans une ligne (au début, ou plusieurs côte à côte : « MAÎTRE D'OEUVRE   BUREAU D'ÉTUDE   BUREAU DE CONTRÔLE ») */
+function panMatch(str,mid){
+  const n0=norm(str).replace(/[\u200e\u200f]/g,"");
+  const mm=n0.match(/^\(m\.?o\.?(d)?\)/);if(mm)return {k:mm[1]?"mod":"mo",len:mm[0].length};
+  if(isAr(str.slice(0,6))){for(const [k,re] of PAN_LAB_AR){if(mid&&!PAN_ROLE_KEYS.includes(k))continue;const m=arNorm(str).match(re);if(m)return {k,len:m[0].length}}return null}
+  const n=nAny(str);
+  for(const [k,re] of PAN_LAB){if(mid&&!PAN_ROLE_KEYS.includes(k))continue;const m=n.match(re);if(m){if(mid&&m[0].replace(/[^a-z]/g,"").length<7)continue;return {k,len:m[0].length}}}
+  const m=n.match(/^(d.?)?ouvrage( delegu\w*)?\s*:/);if(m)return {k:m[2]?"mod":"mo",len:m[0].length-1};
+  return null;
+}
+function panLabels(l){
+  const out=[],w=l.w;
+  for(let j=0;j<w.length;j++){
+    const rest=w.slice(j).map(x=>x.t).join(" ");const m=panMatch(rest,j>0);if(!m)continue;
+    let n=0,acc=0;const nr=isAr(rest)?arNorm(rest):nAny(rest);
+    while(j+n<w.length&&acc<m.len){acc+=nAny(w[j+n].t).length+(n?1:0);n++}
+    if(j>0&&!out.length&&!/:\s*$/.test(w[j+n-1].t)&&!(w[j+n]&&/^:/.test(w[j+n].t))){
+      /* une rubrique au milieu d'une ligne n'est retenue que s'il y en a une autre (colonnes) */
+      out.push({k:m.k,j,n,x0:w[j].x0,x1:w[j+n-1].x1,mid:true});j+=n-1;continue;
+    }
+    out.push({k:m.k,j,n,x0:w[j].x0,x1:w[j+n-1].x1});
+    const after=w.slice(j+n).map(x=>x.t).join(" ");
+    if(/^\s*:?\s*[^\s:]/.test(after)&&(/^\s*:/.test(after)||/:\s*$/.test(w[j+n-1].t)))break; /* « Rubrique : valeur » → on s'arrête */
+    j+=n-1;
+  }
+  if(out.length===1&&out[0].mid)return [];
+  return out;
+}
+const PAN_GENERIQUE=/^(amenagement|ville|commune|region|province|prefecture|ministere|direction|societe|entreprise|groupe|architecture|etudes?|ingenierie|maroc|projet|travaux)$/;
+const panNomOk=s=>/[A-Za-zÀ-ÿ]{3}|[\u0621-\u064A]{3}/.test(s)&&!PAN_GENERIQUE.test(norm(s).replace(/[^a-z]/g,""))&&panOk(s)&&!PAN_ADDR.test(s)&&!PAN_NOISE.test(nAny(s))&&!/^(d['’]|de |du |des )/i.test(s);
+/* Coupe un morceau de ligne en noms séparés quand il y a un grand espace entre les mots */
+function panSegW(ws){
+  const seg=[];let cur=[];
+  ws.forEach(x=>{if(cur.length){const p=cur[cur.length-1],gap=x.x0>p.x1?x.x0-p.x1:p.x0-x.x1,h=Math.max(p.y1-p.y0,x.y1-x.y0);if(gap>h*3)seg.push(cur),cur=[]}cur.push(x)});
+  if(cur.length)seg.push(cur);
+  return seg;
+}
+const panSegments=ws=>panSegW(ws).map(s=>s.map(x=>x.t).join(" "));
+function analysePanneau(src){
+  const L=panPrep(panLignes(src));
+  const d={intervenants:[],nom:null,ville:null,quartier:null,type:null,montant:null,delai:null,autorisation:null,nb:0};
+  const other={},vu=new Set();
+  const addInt=(k,v)=>{v.split(/\s+[\/+]\s+|\s*;\s*/).map(panClean).filter(panNomOk).forEach(n=>{const key=k+"|"+nAny(n);if(!vu.has(key)){vu.add(key);d.intervenants.push({role:PAN_ROLE[k],nom:n})}})};
+  const setVal=(k,v)=>{if(!v)return false;if(PAN_ROLE[k]){const n0=d.intervenants.length;addInt(k,v);return d.intervenants.length>n0}if(!other[k]){other[k]=v;return true}return false};
+  const fit=(k,s)=>{if(PAN_ROLE[k]){const c=panClean(s);return panNomOk(c)&&(c.match(/[A-Za-zÀ-ÿء-ي]/g)||[]).length>=3}if(k==="mt"||k==="aut")return /\d/.test(s);if(k==="delai")return /\d|mois|jour|an|شهر|يوم|سن/.test(nAny(s));return s.length>1&&/[A-Za-zÀ-ÿء-ي0-9]/.test(s)&&!PAN_NOISE.test(nAny(s))};
+  const clean=(k,s)=>{let v=PAN_ROLE[k]?panClean(s):panTrim(s);if(k==="aut")v=v.replace(/^(n\s*[°ºo]|رقم)\s*[:.]?\s*/i,"");return v};
+  const libre=m=>!m.labs.length&&!m.used;
+  const vides=[];
+  /* 1) « Rubrique : valeur » sur la même ligne (avec suite éventuelle à la ligne) */
+  for(const l of L){
+    if(!l.labs.length)continue;
+    d.nb+=l.labs.length;l.used=true;
+    if(l.labs.length>=2){l.labs.forEach(b=>vides.push({b,l}));continue}
+    const b=l.labs[0];
+    let v=clean(b.k,l.w.slice(b.j+b.n).map(x=>x.t).join(" ").replace(/^\s*[:：]/,""));
+    if(b.k==="st"&&/^lot\b/.test(nAny(l.t))){const c=l.t.indexOf(":");v=c>0?clean(b.k,l.t.slice(c+1)):""}
+    if(!fit(b.k,v)){vides.push({b,l,colon:/:/.test(l.t)});continue}
+    for(let i=l.i+1,n=0;i<L.length&&n<3;i++,n++){
+      const m=L[i];if(!libre(m))break;
+      const court=m.w.length<=2&&v===v.toUpperCase()&&/^[A-ZÀ-Ý' ]+$/.test(m.t)&&Math.abs(m.x0-l.x0)<l.h*2.5;
+      if(!(PAN_LIAISON.test(v)||court))break;
+      if(Math.abs(m.h-l.h)>l.h*.6||m.y0-l.y1>l.h*1.5)break;
+      v+=" "+m.t;m.used=true;
+    }
+    setVal(b.k,clean(b.k,v));
+  }
+  /* 2) « Rubrique : » sans valeur : la valeur est à droite, sur une ligne voisine (panneau penché) */
+  const reste=[];
+  for(const e of vides){
+    const {b,l}=e,H=Math.max(l.h,8);let best=null;
+    if(e.colon)for(const m of L){if(!libre(m))continue;
+      const ws=m.w.filter(x=>x.x0>=b.x1-H);if(!ws.length||ws.reduce((a,x)=>a+x.c,0)/ws.length<65)continue;
+      const dy=Math.abs(m.yc-l.yc);if(dy>H*1.6)continue;
+      const s=ws.map(x=>x.t).join(" ");if(!fit(b.k,clean(b.k,s)))continue;
+      if(!best||dy<best.dy)best={m,s,dy};}
+    if(best){best.m.used=true;setVal(b.k,clean(b.k,best.s))}else reste.push(e);
+  }
+  /* 3) Rubrique au-dessus du nom (colonnes) : chaque mot va à la rubrique la plus proche sur la même rangée */
+  for(const e of reste){
+    const {b,l}=e,H=Math.max(l.h,8),cx=(b.x0+b.x1)/2,bw=b.x1-b.x0;
+    const rang=reste.filter(o=>Math.abs(o.l.yc-l.yc)<H*1.5).map(o=>(o.b.x0+o.b.x1)/2);
+    const proche=xc=>rang.reduce((a,c)=>Math.abs(c-xc)<Math.abs(a-xc)?c:a,cx)===cx&&Math.abs(xc-cx)<Math.max(bw*1.6,H*6);
+    const sous=L.filter(m=>libre(m)&&m.yc>l.yc+H*.5&&m.y0-l.y1<H*7).sort((a,c)=>a.yc-c.yc);
+    const pris=m=>panSegW(m.w).filter(s=>proche((Math.min(...s.map(x=>x.x0))+Math.max(...s.map(x=>x.x1)))/2));
+    for(const m of sous){
+      const sw=pris(m);if(!sw.length)continue;const ws=sw.flat();
+      const segs=sw.filter(s=>s.reduce((a,x)=>a+x.c,0)/s.length>=65).map(s=>s.map(x=>x.t).join(" ")).filter(s=>fit(b.k,clean(b.k,s)));
+      if(segs.length){segs.forEach(s=>setVal(b.k,clean(b.k,s)));if(ws.length===m.w.length)m.used=true;
+        /* noms voisins sur la même rangée (deux sociétés sous une même rubrique) */
+        sous.filter(o=>o!==m&&!o.used&&Math.abs(o.yc-m.yc)<m.h*1.6).forEach(o=>{pris(o).filter(s=>s.reduce((a,x)=>a+x.c,0)/s.length>=65).map(s=>s.map(x=>x.t).join(" ")).filter(s=>fit(b.k,clean(b.k,s))).forEach(s=>setVal(b.k,clean(b.k,s)))});
+        break}
+    }
+  }
+  /* Nom du projet : rubrique « Projet : », sinon le grand titre du panneau */
+  let nom=other.nom||null;if(nom)d.nomQ=5;
+  if(!nom){
+    const okT=l=>!l.labs.length&&l.conf>=55&&!PAN_NOISE.test(nAny(l.t))&&!PAN_ENTETE.test(nAny(l.t))&&!PAN_ADDR.test(l.t);
+    const runs=[];let cur=null;
+    L.forEach(l=>{
+      const lettres=(l.t.match(/[A-Za-zÀ-ÿء-ي]/g)||[]).length;
+      if(!okT(l)||lettres<3||lettres<l.t.replace(/\s/g,"").length*.6){cur=null;return}
+      if(cur){const p=cur[cur.length-1];if(Math.abs(l.h-p.h)>p.h*.45||l.y0-p.y1>p.h*1.6||l.yc<p.yc){cur=null}}
+      if(!cur){cur=[];runs.push(cur)}cur.push(l);
+    });
+    const hmax=Math.max(1,...L.map(l=>l.h));
+    const sc=r=>{const k=norm(arNorm(r.map(l=>l.t).join(""))).replace(/\s/g,"");return (/projet|travaux|construction|amenagement|realisation|rehabilitation|extension|edification|creation|reconstruction|مشروع|اشغال|بناء|تهيئه/.test(k)?2:0)+Math.max(...r.map(l=>l.h))/hmax-(r.every(l=>isAr(l.t))?.6:0)};
+    const t=runs.filter(r=>r.map(l=>l.t).join(" ").length>=12).sort((a,c)=>sc(c)-sc(a))[0];
+    if(t&&sc(t)>=1.6){const tl=t.slice(0,4).sort((p,q)=>Math.abs(p.yc-q.yc)<Math.min(p.h,q.h)*.7?p.x0-q.x0:0);nom=tl.map(l=>l.t).join(" ");d.nomQ=sc(t)+tl.reduce((a,l)=>a+l.conf,0)/tl.length/50}
+  }
+  if(nom){nom=panTrim(nom.replace(/[\u200e\u200f]/g,"").replace(/\s+-\s*$/,"").replace(/^projet\s*:\s*/i,"")).slice(0,250);
+    const mots=nom.split(/\s+/),bad=mots.filter(m=>!/^[A-Za-zÀ-ÿ\u0621-\u064A][A-Za-zÀ-ÿ\u0621-\u064A'’\-]{2,}[,.:]?$|^(de|du|la|le|et|en|au|a|à|d'|l'|des|les|n°|pk|rn\d+|\d+[+\/.,\d]*)$/i.test(m)).length;
+    d.nomQ=(d.nomQ||1)-bad/mots.length*3+Math.min(mots.length,8)/8}
+  d.nom=nom||null;d.quartier=other.adr||null;d.montant=other.mt||null;d.autorisation=other.aut||null;
   d.delai=[other.delai,other.fin&&"fin : "+other.fin].filter(Boolean).join(", ")||null;
-  const all=norm(L.join(" ")),allAr=arNorm(L.join(" "));
-  const arV=v=>{const a=arNorm(v).replace(/^(ال)?(جماعه|مدينه|عماله|اقليم)\s+/,"");return VILLES_AR[a]||Object.keys(VILLES_AR).filter(x=>a.includes(x)).map(x=>VILLES_AR[x])[0]||v};
-  if(other.ville)d.ville=/[\u0600-\u06FF]/.test(other.ville)?arV(other.ville):other.ville;
-  else if(Object.keys(VILLES_AR).some(x=>allAr.includes(x)))d.ville=VILLES_AR[Object.keys(VILLES_AR).filter(x=>allAr.includes(x)).sort((a,b)=>b.length-a.length)[0]];
-  else{const k=Object.keys(VILLES).filter(k=>new RegExp("\\b"+norm(VILLES[k].n).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b").test(all)).sort((a,b)=>VILLES[b].n.length-VILLES[a].n.length)[0];if(k)d.ville=VILLES[k].n}
+  /* Ville : la ville du Maroc citée (rubrique, titre, puis le reste du panneau) */
+  const esc2=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const cnt={},ajoute=(txt,poids)=>{const n0=norm(txt),a0=arNorm(txt);
+    Object.keys(VILLES).forEach(k=>{const re=new RegExp("\\b"+esc2(norm(VILLES[k].n))+"\\b","g");const n=(n0.match(re)||[]).length;if(n)cnt[VILLES[k].n]=(cnt[VILLES[k].n]||0)+n*poids});
+    Object.keys(VILLES_AR).forEach(x=>{const n=a0.split(x).length-1;if(n)cnt[VILLES_AR[x]]=(cnt[VILLES_AR[x]]||0)+n*poids})};
+  ajoute(other.ville||"",5);ajoute(nom||"",3);ajoute(L.map(l=>l.t).join(" \n "),1);
+  const best=Object.entries(cnt).sort((a,b)=>b[1]-a[1]||b[0].length-a[0].length)[0];if(best)d.ville=best[0];
   const t=PAN_TYPES.find(([,re])=>re.test(norm(arNorm(d.nom||""))));if(t)d.type=t[0];
   d.nature=d.intervenants.length||(d.nom&&d.nb>=2)?"panneau":"autre";
   return d;
+}
+/* Fusionne deux lectures du même panneau (réglages différents) en gardant le meilleur de chacune */
+function fusionPanneau(a,b){
+  if(!a)return b;if(!b)return a;
+  const r={...a,intervenants:[...a.intervenants]};
+  ["nom","ville","quartier","type","montant","delai","autorisation"].forEach(k=>{if(!r[k]&&b[k])r[k]=b[k]});
+  if(b.nom&&(!a.nom||(b.nomQ||0)>(a.nomQ||0))){r.nom=b.nom;r.nomQ=b.nomQ;if(b.type)r.type=b.type}
+  /* union des intervenants, sans doublons (« ALPHA ETUDES » et « ALPHA ETUDES SARL ») */
+  const key=s=>norm(s).replace(/[^a-z0-9ء-ي]+/g," ").trim();const sec=s=>key(s).replace(/ /g,"");
+  b.intervenants.forEach(i=>{const k=key(i.nom);
+    const j=r.intervenants.findIndex(o=>{const ko=key(o.nom);return ko===k||sec(o.nom)===sec(i.nom)||` ${ko} `.includes(` ${k} `)||` ${k} `.includes(` ${ko} `)||(k.length>=6&&ko.length>=6&&(ko.endsWith(k)||k.endsWith(ko)))});
+    if(j<0)r.intervenants.push(i);else if(k.length>key(r.intervenants[j].nom).length&&!/^\S{1,2}\s/.test(i.nom))r.intervenants[j]=i;});
+  r.nb=Math.max(a.nb,b.nb);r.nature=r.intervenants.length||(r.nom&&r.nb>=2)?"panneau":"autre";
+  return r;
 }
 const OCR_W={};
 function ocrWorker(lang){
@@ -831,14 +972,44 @@ function pdfPage(file){
   return PDF_PAGE.get(file);
 }
 /* Lit le texte de la photo dans le navigateur du membre (gratuit, rien n'est envoyé à un service extérieur) */
-async function lirePanneau(file){
-  if(isPdf(file)){const {text}=await pdfPage(file);if(text.replace(/\s/g,"").length>40){const d=analysePanneau(text);if(d.nature==="panneau")return d}}
-  const img=await compress(file,2200,true);
-  /* 1) lecture en français ; 2) si presque rien n'est trouvé, nouvel essai français + arabe */
-  const d=analysePanneau(((await (await ocrWorker("fra")).recognize(img)).data||{}).text);
-  if(d.nature==="panneau"&&d.intervenants.length>=2)return d;
-  const d2=analysePanneau(((await (await ocrWorker("fra+ara")).recognize(img)).data||{}).text);
-  return d2.intervenants.length>d.intervenants.length||(d2.nature==="panneau"&&d.nature!=="panneau")?d2:d;
+/* Image préparée pour la lecture : niveaux de gris + contraste renforcé, à la taille voulue */
+async function panImage(file,max,agrandir){
+  const img=await fileImage(file);
+  const s=agrandir?Math.min(3,max/Math.max(img.width,img.height)):Math.min(1,max/Math.max(img.width,img.height));
+  const cv=document.createElement("canvas");cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);
+  const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.imageSmoothingQuality="high";x.drawImage(img,0,0,cv.width,cv.height);
+  const id=x.getImageData(0,0,cv.width,cv.height),p=id.data,h=new Array(256).fill(0),n=p.length/4;
+  for(let i=0;i<p.length;i+=4){const g=(p[i]*299+p[i+1]*587+p[i+2]*114)/1000|0;p[i]=g;h[g]++}
+  let lo=0,hi=255,c=0;while(lo<255&&(c+=h[lo])<n*.01)lo++;c=0;while(hi>0&&(c+=h[hi])<n*.01)hi--;
+  const k=hi>lo?255/(hi-lo):1;
+  for(let i=0;i<p.length;i+=4){const v=Math.max(0,Math.min(255,(p[i]-lo)*k));p[i]=p[i+1]=p[i+2]=v}
+  x.putImageData(id,0,0);
+  return cv;
+}
+async function ocrPasse(lang,img,psm){
+  const w=await ocrWorker(lang);
+  await w.setParameters({tessedit_pageseg_mode:String(psm)});
+  const r=await w.recognize(img,{rotateAuto:true},{blocks:true,text:true});
+  return analysePanneau(panDepuisOcr(r.data));
+}
+/* Lit le panneau en plusieurs passes (réglages différents) et garde le meilleur de chacune.
+   etape(d,n,total) est appelé après chaque passe pour remplir le formulaire au fur et à mesure. */
+async function lirePanneau(file,etape){
+  if(isPdf(file)){const {text}=await pdfPage(file);if(text.replace(/\s/g,"").length>40){const d=analysePanneau(text);if(d.nature==="panneau"&&d.intervenants.length)return d}}
+  const grand=await panImage(file,3000,true),normal=await panImage(file,2000,false);
+  const passes=[["fra",grand,6],["fra",grand,3],["fra",normal,3]];
+  let d=null;
+  for(let i=0;i<passes.length;i++){
+    d=fusionPanneau(d,await ocrPasse(...passes[i]));
+    if(etape)etape(d,i+1,passes.length);
+  }
+  /* Panneau surtout en arabe : passe supplémentaire français + arabe */
+  const roles=new Set(d.intervenants.map(i=>i.role));
+  if(d.intervenants.length<3||!(roles.has("Entreprise générale")||roles.has("Bureau d'études")||roles.has("Architecte"))){
+    if(etape)etape(d,passes.length,passes.length+1);
+    d=fusionPanneau(d,await ocrPasse("fra+ara",normal,3));
+  }
+  return d;
 }
 /* Rapprochement avec l'annuaire : « Ste ALPHA BTP SARL » = « Alpha BTP » */
 const coKey=s=>norm(s).replace(/[^a-z0-9]+/g," ").replace(/\b(ste|societe|sarl|sa|au|sas|groupe|group|ets|etablissements|cabinet|agence|cie|maroc)\b/g," ").replace(/\s+/g," ").trim();
@@ -876,16 +1047,16 @@ function msgPanneau(d,res){
   return `<b>✓ Panneau lu</b> : ${res.nb} intervenant${res.nb>1?"s":""} trouvé${res.nb>1?"s":""}${res.connus?` (dont ${res.connus} déjà dans l'annuaire)`:""}. Les champs en jaune ont été remplis automatiquement : <b>vérifiez-les et corrigez si besoin</b>.${(d.intervenants||[]).some(i=>/[\u0600-\u06FF]/.test(i.nom))||/[\u0600-\u06FF]/.test(d.nom||"")?" Certains noms sont en arabe : réécrivez-les en français si vous connaissez leur nom habituel.":""}`;
 }
 const AUTO_BOX=(t,ok)=>`<div style="margin-top:10px;padding:10px 12px;border-radius:10px;font-size:14px;line-height:1.45;text-align:left;background:${ok?"#fff8e1":"var(--bg)"}">${t}</div>`;
-const AUTO_WAIT=AUTO_BOX('<span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin:0 6px 0 0"></span>Lecture du panneau en cours… (quelques secondes, vous pouvez continuer à remplir)');
+const AUTO_WAIT=AUTO_BOX('<span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin:0 6px 0 0"></span>Lecture du panneau en cours… (jusqu’à une minute sur téléphone ; vous pouvez continuer à remplir)');
 
+const AUTO_ETAPE=(n,t)=>AUTO_BOX(`<span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin:0 6px 0 0"></span>Lecture du panneau… étape ${Math.min(n+1,t)} sur ${t}. Les champs se remplissent au fur et à mesure ; vous pouvez continuer à remplir.`);
 /* Formulaire « Signaler un chantier » */
 async function sigPanneau(inp){
   const f=inp.files[0],box=$("#sAuto");
   inp.parentElement.querySelector("b").textContent=f?"✓ "+f.name:"Photo ou PDF du panneau de chantier";
   if(!f||!box)return;
   box.innerHTML=AUTO_WAIT;
-  try{
-    const d=await lirePanneau(f);if(inp.files[0]!==f)return;
+  const remplir=d=>{
     const res=intsPanneau(d);
     if(d.nature==="panneau"){
       autoSet($("#sNom"),d.nom);autoSet($("#sQ"),d.quartier);
@@ -900,7 +1071,11 @@ async function sigPanneau(inp){
       const nt=[d.montant&&"Montant : "+d.montant,d.delai&&"Délai : "+d.delai,d.autorisation&&"Autorisation : "+d.autorisation].filter(Boolean).join("\n");
       if(nt)autoSet($("#sNote"),nt);
     }
-    box.innerHTML=AUTO_BOX(msgPanneau(d,res),d.nature==="panneau");
+    return res;
+  };
+  try{
+    const d=await lirePanneau(f,(d,n,t)=>{if(inp.files[0]!==f)return;remplir(d);box.innerHTML=AUTO_ETAPE(n,t)});if(inp.files[0]!==f)return;
+    box.innerHTML=AUTO_BOX(msgPanneau(d,remplir(d)),d.nature==="panneau");
   }catch(e){console.error(e);if(inp.files[0]===f)box.innerHTML=AUTO_BOX("La lecture automatique n'a pas fonctionné ("+esc(e.message||e)+"). Remplissez les champs à la main.")}
 }
 
@@ -909,7 +1084,7 @@ async function edPanneau(inp){
   const f=inp.files[0];inp.value="";if(!f)return;const box=$("#eAuto");
   box.innerHTML=AUTO_WAIT;
   try{
-    const d=await lirePanneau(f);const res=intsPanneau(d);
+    const d=await lirePanneau(f,(x,n,t)=>{box.innerHTML=AUTO_ETAPE(n,t)});const res=intsPanneau(d);
     if(d.nature==="panneau"){
       autoSet($("#eNom"),d.nom);autoSet($("#eQ"),d.quartier);autoSet($("#eMt"),d.montant);
       if(d.type&&TYPES.includes(d.type))autoSet($("#eType"),d.type);
@@ -1432,6 +1607,7 @@ function vAdmEdit(id,sigId){
    <div class="page-h"><div><h1>${c?"Modifier le chantier":"Nouveau chantier"}</h1>${s?`<p>À partir du signalement « ${esc(s.nom)} »</p>`:""}</div>${c?`<a class="btn" href="#/chantier/${c.id}">Voir la fiche</a>`:""}</div>
    <div class="form-wrap">
    <form class="form" id="edForm" onsubmit="saveCh(event)"><div id="edErr"></div>
+    <label class="drop" style="padding:12px;margin:0 0 4px;border-color:var(--accent)"><b>📷 Remplir depuis la photo ou le PDF du panneau</b> <span>(lecture automatique, à vérifier)</span><input type="file" accept="image/*,application/pdf,.pdf" onchange="edPanneau(this)"></label><div id="eAuto" style="margin-bottom:12px"></div>
     <h2>Le chantier</h2>
     <div class="field"><label for="eNom">Nom du projet</label><input id="eNom" required maxlength="300" value="${c?esc(c.nom):s?esc(s.nom):""}"></div>
     <div class="row">
@@ -1465,7 +1641,6 @@ function vAdmEdit(id,sigId){
 
     <h2>Intervenants</h2>
     <p class="muted" style="font-size:13.5px;margin:-4px 0 10px">Tapez le nom de la société : si elle existe déjà, elle est proposée ; sinon son profil est créé automatiquement. Une société par ligne : si vous en écrivez plusieurs séparées par / + ; , ou &amp;, chacune aura sa fiche.</p>
-    <label class="drop" style="padding:12px;margin:0 0 4px"><b>📷 Remplir depuis la photo ou le PDF du panneau</b> <span>(lecture automatique, à vérifier)</span><input type="file" accept="image/*,application/pdf,.pdf" onchange="edPanneau(this)"></label><div id="eAuto" style="margin-bottom:12px"></div>
     <datalist id="dlCo">${Object.values(CO).map(x=>`<option value="${esc(x.n)}">`).join("")}</datalist>
     <div id="eInts"></div>
     <button type="button" class="btn" onclick="ED.ints.push(['Sous-traitant','']);drawInts()">+ Ajouter un intervenant</button>
