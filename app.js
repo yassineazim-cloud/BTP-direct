@@ -159,17 +159,20 @@ function updateNav(){
   $("#navAdmin").hidden=!IS_ADMIN;
   $("#navAdmin").innerHTML="Modération"+(n?` <span class="tag" style="background:var(--accent);color:#fff;padding:1px 7px">${n}</span>`:"");
   const acc=ACCESS();
-  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc});
+  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc});
   const nd=$("#navDisc");if(nd)nd.hidden=!(acc&&DISC_MEMBRE());
   $$(".acc-only").forEach(x=>x.hidden=!acc);
+  let np=$("#navProfil");if(!np){np=document.createElement("a");np.id="navProfil";np.href="#/profil";np.dataset.r="profil";np.className="nav-sm";np.textContent="Mon profil";$("#navOut").before(np)}
+  np.hidden=!(SESSION&&MEMBRE);
   $("#navOut").hidden=!SESSION;
   const plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>';
   const menu=`<button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>`;
   let h;
   const nb=nbNouveaux();
   const bell=MEMBRE&&MEMBRE.statut==="valide"?`<a class="btn bell" href="#/pour-vous" title="Pour vous : chantiers de vos alertes" aria-label="Pour vous${nb?", "+nb+" nouveaux chantiers":""}">🔔${nb?`<span class="n">${nb>99?"99+":nb}</span>`:""}</a>`:"";
-  if(CAN_SIGNAL())h=`${bell}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
-  else if(SESSION)h=`<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a>${MEMBRE&&MEMBRE.statut==="attente"?`<a class="btn primary" href="#/signaler">📷 <span>Débloquer mon accès</span></a>`:`<a class="btn primary" href="#/">${MEMBRE&&MEMBRE.statut==="refuse"?"Accès refusé":"Compte en attente"}</a>`}`;
+  const prof=MEMBRE?`<a class="btn hide-sm" href="#/profil" title="Modifier mon profil">👤 ${esc(String(MEMBRE.nom||"").trim().split(/\s+/)[0]||"Mon profil")}</a>`:"";
+  if(CAN_SIGNAL())h=`${bell}${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
+  else if(SESSION)h=`${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a>${MEMBRE&&MEMBRE.statut==="attente"?`<a class="btn primary" href="#/signaler">📷 <span>Débloquer mon accès</span></a>`:`<a class="btn primary" href="#/">${MEMBRE&&MEMBRE.statut==="refuse"?"Accès refusé":"Compte en attente"}</a>`}`;
   else h=`<a class="btn hide-sm" href="#/connexion">Se connecter</a><a class="btn primary" href="#/inscription"><span>Inscrivez-vous pour y accéder</span><b class="sm-only">S'inscrire</b></a>`;
   $("#topAct").innerHTML=h+menu;
 }
@@ -2086,6 +2089,48 @@ function vAdmReg(){
 async function setPubs(v){const {error}=await sb.from("reglages").update({pubs_visibles:v}).eq("id",1);if(error)return toast(/pubs_visibles/.test(error.message)?"Collez d'abord le fichier 14-publicites-masquees.sql dans Supabase.":"Erreur : "+error.message);await refresh();route();toast(v?"Publicités visibles sur le site":"Publicités masquées")}
 async function setPublic(v){const {error}=await sb.from("reglages").update({site_public:v}).eq("id",1);if(error)return toast("Erreur : "+error.message);await refresh();route();toast(v?"Chantiers visibles par tout le monde":"Chantiers réservés aux membres validés")}
 
+/* ---------- Mon profil (membre) ---------- */
+function vProfil(){
+  if(!MEMBRE)return `<div class="wrap">${vSetup("Ce compte n'a pas de fiche membre à modifier.")}</div>`;
+  const m=MEMBRE,parts=String(m.nom||"").trim().split(/\s+/),pre=parts[0]||"",nom=parts.slice(1).join(" ");
+  const vk=villeId(m.ville),autreV=m.ville&&!vk;
+  const profs=PROFILS.includes(m.profil)||!m.profil?PROFILS:[m.profil,...PROFILS];
+  const st={valide:"Compte validé",attente:"En attente de validation",refuse:"Accès refusé"}[m.statut]||"";
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Mon profil</div>
+   <div class="page-h"><div><h1>Mon profil</h1><p>Ces informations s'affichent avec vos commentaires, vos messages et dans le classement des contributeurs.</p></div></div>
+   <div class="form-wrap"><form class="form" id="pfForm" onsubmit="saveProfil(event)">
+    <div id="pfErr"></div>
+    <div class="row">
+     <div class="field"><label for="pPre">Prénom <span class="req">*</span></label><input id="pPre" required minlength="2" maxlength="100" autocomplete="given-name" value="${esc(pre)}"></div>
+     <div class="field"><label for="pNom">Nom <span class="req">*</span></label><input id="pNom" required minlength="2" maxlength="100" autocomplete="family-name" value="${esc(nom)}"></div>
+     <div class="field"><label for="pSoc">Société <span class="req">*</span></label><input id="pSoc" required minlength="2" maxlength="200" autocomplete="organization" value="${esc(m.societe||"")}"></div>
+     <div class="field"><label for="pTel">Téléphone / WhatsApp</label><input id="pTel" type="tel" maxlength="50" autocomplete="tel" value="${esc(m.telephone||"")}"></div>
+     <div class="field"><label for="pProf">Vous êtes</label><select id="pProf"><option value="">Choisir…</option>${profs.map(x=>`<option ${x===m.profil?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
+     <div class="field"><label for="pVille">Votre ville</label><select id="pVille"><option value="">Choisir…</option>${Object.entries(VILLES).map(([k,c])=>`<option value="${k}" ${k===vk?"selected":""}>${esc(c.n)}</option>`).join("")}<option value="autre" ${autreV?"selected":""}>Autre ville</option></select></div>
+     <div class="field" style="grid-column:1/-1"><label for="pLi">Lien de votre profil LinkedIn</label><input id="pLi" type="text" inputmode="url" autocapitalize="off" maxlength="300" placeholder="https://www.linkedin.com/in/votre-nom" value="${esc(m.linkedin||"")}"></div>
+     <div class="field" style="grid-column:1/-1"><label for="pMail">E-mail <span class="hint">(non modifiable ici : écrivez-nous pour le changer)</span></label><input id="pMail" type="email" disabled value="${esc(m.email||(SESSION&&SESSION.user.email)||"")}"></div>
+    </div>
+    <button class="btn primary lg" style="width:100%" id="pBtn">Enregistrer mes modifications</button>
+   </form>
+   <aside><div class="side-box"><h3>Mon compte</h3><p class="muted" style="margin:0 0 12px">${esc(st)}${m.created_at?` · membre depuis ${new Date(m.created_at).toLocaleDateString("fr-FR",{month:"long",year:"numeric"})}`:""}</p>${m.statut==="valide"?`<p style="margin:0 0 12px"><a href="#/pour-vous" style="color:var(--accent);font-weight:600">🔔 Régler mes alertes</a></p>`:""}<button class="btn" style="width:100%" onclick="logout()">Se déconnecter</button></div></aside>
+   </div></div>`;
+}
+async function saveProfil(e){
+  e.preventDefault();
+  const err=t=>{$("#pfErr").innerHTML=`<div class="err">${t}</div>`;$("#pfErr").scrollIntoView({block:"center"})};
+  let li=$("#pLi").value.trim();
+  if(li){if(!/^https?:\/\//i.test(li))li="https://"+li;li=li.replace(/^http:/i,"https:");
+    if(!/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/(in|company|pub)\/[^\s]+/i.test(li))return err("Le lien LinkedIn doit ressembler à https://www.linkedin.com/in/votre-nom")}
+  const v=$("#pVille").value,ville=v==="autre"?(MEMBRE.ville&&!villeId(MEMBRE.ville)?MEMBRE.ville:"Autre"):(VILLES[v]?VILLES[v].n:null);
+  const btn=$("#pBtn");btn.disabled=true;btn.textContent="Enregistrement…";$("#pfErr").innerHTML="";
+  const {data,error}=await sb.rpc("mon_profil",{p_prenom:$("#pPre").value.trim(),p_nom:$("#pNom").value.trim(),p_societe:$("#pSoc").value.trim(),
+    p_telephone:$("#pTel").value.trim(),p_profil:$("#pProf").value,p_ville:ville,p_linkedin:li||null});
+  btn.disabled=false;btn.textContent="Enregistrer mes modifications";
+  if(error){console.error(error);return err(/mon_profil|schema cache|does not exist/i.test(error.message||"")?"La rubrique n'est pas encore activée : collez le fichier « 21-mon-profil.sql » dans Supabase.":"Enregistrement impossible : "+esc(error.message))}
+  if(data)Object.assign(MEMBRE,Array.isArray(data)?data[0]:data);
+  updateNav();route();toast("Votre profil est enregistré");
+}
+
 /* ---------- Routeur ---------- */
 let lastView="";
 function route(){
@@ -2113,6 +2158,7 @@ function route(){
     else app.innerHTML=vNotFound();
   }
   else if(r==="connexion"){if(SESSION){location.hash=IS_ADMIN?"#/admin":"#/";return}app.innerHTML=vLogin(false);navKey="home"}
+  else if(r==="profil"){if(!SESSION){location.hash="#/connexion";return}app.innerHTML=vProfil();navKey="profil"}
   else if(r==="inscription"&&!SESSION){app.innerHTML=vBientot();navKey="home";setTimeout(()=>{const f=$("#acces");if(f)f.scrollIntoView({behavior:"smooth"})},60)}
   else if(r==="signaler"&&SESSION&&MEMBRE&&MEMBRE.statut==="attente"){app.innerHTML=vSignal(true)}
   else if(SESSION&&MEMBRE&&MEMBRE.statut==="attente"&&!ACCESS()){app.innerHTML=vApercu();loadApercu();navKey="home"}
