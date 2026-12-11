@@ -1696,7 +1696,7 @@ function vAdmEdit(id,sigId){
      <div class="field"><label for="eSrcU">Lien <span class="hint">(facultatif)</span></label><input id="eSrcU" type="url" maxlength="1000" value="${esc(srcU||"")}" placeholder="https://"></div>
     </div>
     <div class="field"><label for="eAut">Publié par <span class="hint">(prénom et nom affichés quand la fiche est partagée ; vide = « BTP Direct »)</span></label><input id="eAut" maxlength="120" value="${esc(auteur)}" placeholder="BTP Direct"></div>
-    ${(()=>{const aid=c?r.auteur_id:(s?s.user_id:null);const L=(ADM.mem||[]).filter(m=>m.statut==="valide"||m.user_id===aid);return `<div class="field"><label for="eAutId">Membre qui a partagé ce chantier <span class="hint">(il pourra créer son visuel LinkedIn)</span></label><select id="eAutId"><option value="">Aucun</option>${L.map(m=>`<option value="${esc(m.user_id)}" ${m.user_id===aid?"selected":""}>${esc(m.nom||m.email||"")}${m.societe?" · "+esc(m.societe):""}</option>`).join("")}</select></div>`})()}
+    ${(()=>{const moi=SESSION&&SESSION.user.id;let aid=c?r.auteur_id:(s?s.user_id:null);if(!aid||aid===moi)aid="eq:"+((c&&r.compte_equipe)||"equipe");const L=(ADM.mem||[]).filter(m=>m.user_id!==moi&&(m.statut==="valide"||m.user_id===aid));return `<div class="field"><label for="eAutId">Membre qui a partagé ce chantier <span class="hint">(compté pour lui dans le classement ; il pourra créer son visuel LinkedIn)</span></label><select id="eAutId">${[["eq:equipe","Équipe BTP Direct"],["eq:admin","Admin BTP Direct"]].map(([v,n])=>`<option value="${v}" ${aid===v?"selected":""}>${n}</option>`).join("")}${L.map(m=>`<option value="${esc(m.user_id)}" ${m.user_id===aid?"selected":""}>${esc(m.nom||m.email||"")}${m.societe?" · "+esc(m.societe):""}</option>`).join("")}</select></div>`})()}
 
     <h2>Publication</h2>
     <label class="check"><input type="checkbox" id="ePubl" ${c?(c.publie?"checked":""):"checked"}>Publier la fiche (visible du public${SITE_PUBLIC?"":", une fois le site ouvert"})</label>
@@ -1761,6 +1761,7 @@ async function saveCh(e){
       avancement:Math.max(0,Math.min(100,parseInt($("#eAv").value)||0)),montant:g("#eMt"),marche_public:$("#ePub").checked,
       surface:g("#eSurf"),gabarit:g("#eNiv"),description:g("#eDesc"),source_titre:g("#eSrcT"),source_par:g("#eSrcBy"),
       source_date:g("#eSrcD"),source_url:g("#eSrcU"),auteur_nom:g("#eAut"),auteur_id:$("#eAutId")?($("#eAutId").value||null):null,photos:ED.photos,publie:$("#ePubl").checked};
+    if(row.auteur_id&&row.auteur_id.startsWith("eq:")){row.compte_equipe=row.auteur_id.slice(3);row.auteur_id=null}
     const aoL=g("#eAoL");Object.assign(row,{ao_reference:g("#eAoR"),date_attribution:g("#eAoD"),ao_lien:aoL?(/^https?:\/\//i.test(aoL)?aoL:"https://"+aoL).replace(/^http:/i,"https:"):null});
     if(row.statut==="fini"&&row.avancement<100)row.avancement=100;
     let id=ED.id;
@@ -2026,21 +2027,27 @@ function exportIns(){
 let CT_F={m:"",v:""};
 const NIVEAU=s=>s>=250?"🥇 Or":s>=100?"🥈 Argent":s>=10?"🥉 Bronze":"—";
 function auteurDe(c){
-  const r=c.raw||{},mem=ADM.mem||[];
+  const r=c.raw||{},mem=ADM.mem||[],moi=SESSION&&SESSION.user.id,sg=r.signalement_id?ADM.sig.find(x=>x.id===r.signalement_id):null,u=r.auteur_id||(sg&&sg.user_id)||null;
+  if(!u||u===moi){const k="eq:"+(r.compte_equipe||"equipe");return {uid:k,nom:EQUIPES[k],soc:""}}
   if(r.auteur_id){const m=mem.find(x=>x.user_id===r.auteur_id);if(m)return {uid:m.user_id,nom:m.nom||m.email||"Membre",soc:m.societe||""}}
   if(r.signalement_id){const s=ADM.sig.find(x=>x.id===r.signalement_id);if(s&&s.user_id){const m=mem.find(x=>x.user_id===s.user_id)||{};return {uid:s.user_id,nom:m.nom||s.contributeur_nom||"Membre",soc:m.societe||""}}if(s&&s.contributeur_nom)return {uid:null,nom:s.contributeur_nom,soc:""}}
   if(r.auteur_nom)return {uid:null,nom:r.auteur_nom,soc:""};
   return null;
 }
+const EQUIPES={"eq:equipe":"Équipe BTP Direct","eq:admin":"Admin BTP Direct"};
 function contribs(){
   const mois=d=>String(d||"").slice(0,7),ok=(d,v)=>(!CT_F.m||mois(d)===CT_F.m)&&(!CT_F.v||v===CT_F.v);
+  const moi=SESSION&&SESSION.user.id;
   const T={};const get=uid=>T[uid]||(T[uid]={uid,ch:[],att:0,ref:0,score:0});
-  (ADM.mem||[]).filter(m=>m.statut!=="refuse").forEach(m=>get(m.user_id));
-  CH.forEach(c=>{const a=auteurDe(c);if(!a||!a.uid||!ok(c.created,c.v))return;const t=get(a.uid);
+  (ADM.mem||[]).filter(m=>m.statut!=="refuse"&&m.user_id!==moi).forEach(m=>get(m.user_id));
+  CH.forEach(c=>{const r=c.raw||{},sg=r.signalement_id?ADM.sig.find(x=>x.id===r.signalement_id):null;
+    const u=r.auteur_id||(sg&&sg.user_id)||null;
+    if((!u||u===moi)&&c.publie&&ok(c.created,c.v)){const t=get("eq:"+(r.compte_equipe||"equipe"));const pts=10+5+(c.ints.length?5:0);t.ch.push({id:c.id,pts});t.score+=pts;return}
+    const a=auteurDe(c);if(!a||!a.uid||a.uid===moi||!ok(c.created,c.v))return;const t=get(a.uid);
     if(!c.publie){t.att++;return}
     const pts=10+5+(c.ints.length?5:0);t.ch.push({id:c.id,pts});t.score+=pts});
-  ADM.sig.forEach(s=>{if(!s.user_id||!ok(s.created_at,s.ville_id))return;if(s.etat==="rejete")get(s.user_id).ref++;else if(s.etat==="nouveau")get(s.user_id).att++});
-  return Object.values(T).map(t=>{const m=(ADM.mem||[]).find(x=>x.user_id===t.uid)||{};return {...t,nom:m.nom||m.email||"Membre",soc:m.societe||""}})
+  ADM.sig.forEach(s=>{if(!s.user_id||s.user_id===moi||!ok(s.created_at,s.ville_id))return;if(s.etat==="rejete")get(s.user_id).ref++;else if(s.etat==="nouveau")get(s.user_id).att++});
+  return Object.values(T).map(t=>{if(EQUIPES[t.uid])return {...t,nom:EQUIPES[t.uid],soc:""};const m=(ADM.mem||[]).find(x=>x.user_id===t.uid)||{};return {...t,nom:m.nom||m.email||"Membre",soc:m.societe||""}})
     .sort((a,b)=>b.score-a.score||b.ch.length-a.ch.length||a.nom.localeCompare(b.nom,"fr"));
 }
 function vAdmCt(){
