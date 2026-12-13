@@ -143,6 +143,46 @@ function nbNouveaux(){
   return PUB().filter(c=>matchAlerte(c,p)&&new Date(pubLe(c))>t).length;
 }
 const CAN_SIGNAL=()=>IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide");
+/* ---------- Centre de notifications (cloche) ---------- */
+let NOTIFS=[],MES_PUB={};
+const NOTIF_JOURS=30;
+async function loadNotifs(){
+  NOTIFS=[];MES_PUB={};
+  if(!MEMBRE||MEMBRE.statut!=="valide")return;
+  const me=MEMBRE.user_id,lim=Date.now()-NOTIF_JOURS*864e5;
+  const [mp,ds]=await Promise.all([
+    sb.rpc("mes_publications").then(r=>r,()=>({error:1})),
+    sb.from("discussions").select("id,titre,categorie,auteur,user_id,created_at,masque").order("created_at",{ascending:false}).limit(30).then(r=>r,()=>({error:1}))
+  ]);
+  if(!mp.error)(mp.data||[]).forEach(x=>MES_PUB[x.chantier_id]=x.publie_le);
+  PUB().forEach(c=>{if(c.raw&&c.raw.auteur_id===me&&!MES_PUB[c.id])MES_PUB[c.id]=pubLe(c)});
+  const p=alertePrefs(MEMBRE),L=[];
+  PUB().forEach(c=>{
+    const d=pubLe(c);if(!d||new Date(d)<lim)return;
+    if(MES_PUB[c.id])L.push({k:"ok",d:MES_PUB[c.id],ic:"✅",t:`Votre chantier <b>${esc(c.nom)}</b> a été approuvé et publié.`,s:"Partagez-le sur LinkedIn",h:"#/chantier/"+c.id});
+    else L.push({k:"ch",d,ic:"🏗️",t:`Nouveau chantier signalé : <b>${esc(c.nom)}</b>`,s:vNom(c.v)+" · "+c.type+(matchAlerte(c,p)?" · correspond à vos alertes":""),al:matchAlerte(c,p),h:"#/chantier/"+c.id});
+  });
+  Object.entries(MES_PUB).forEach(([id,d])=>{if(new Date(d)>=lim&&!L.some(x=>x.h==="#/chantier/"+id)){const c=CH.find(x=>String(x.id)===String(id));if(c)L.push({k:"ok",d,ic:"✅",t:`Votre chantier <b>${esc(c.nom)}</b> a été approuvé et publié.`,s:"Partagez-le sur LinkedIn",h:"#/chantier/"+c.id})}});
+  if(!ds.error)(ds.data||[]).forEach(x=>{if(x.masque||x.user_id===me||new Date(x.created_at)<lim)return;
+    L.push({k:"disc",d:x.created_at,ic:"💬",t:`Nouveau sujet dans les Discussions : <b>${esc(x.titre)}</b>`,s:"Par "+(x.auteur||"un membre")+" · "+x.categorie,h:"#/discussion/"+x.id})});
+  NOTIFS=L.sort((a,b)=>new Date(b.d)-new Date(a.d)).slice(0,25);
+}
+function nbNotifs(){const t=new Date(vuLe(MEMBRE||{}));return NOTIFS.filter(n=>new Date(n.d)>t).length}
+function toggleNotifs(e){
+  if(e)e.preventDefault();
+  let pn=$("#notifPanel");
+  if(pn){pn.remove();return}
+  const t=new Date(vuLe(MEMBRE||{}));
+  pn=document.createElement("div");pn.id="notifPanel";pn.className="notif-panel";
+  pn.innerHTML=`<div class="notif-h"><b>Notifications</b><button class="notif-x" aria-label="Fermer" onclick="toggleNotifs()">✕</button></div>
+   <div class="notif-list">${NOTIFS.length?NOTIFS.map(n=>`<a class="notif ${new Date(n.d)>t?"neuf":""}" href="${n.h}" onclick="toggleNotifs()"><span class="notif-ic">${n.ic}</span><span><span class="notif-t">${n.t}</span><small>${esc(n.s)} · ${esc(ago(n.d))}</small></span></a>`).join(""):`<div class="notif-vide">Aucune notification pour le moment.<br>Vous serez prévenu ici des nouveaux chantiers, de vos publications approuvées et des nouveaux sujets de discussion.</div>`}</div>
+   <a class="notif-f" href="#/pour-vous" onclick="toggleNotifs()">🔔 Régler mes alertes chantiers</a>`;
+  document.body.appendChild(pn);
+  const hd=document.querySelector("header.top");pn.style.top=((hd?hd.getBoundingClientRect().bottom:60)+6)+"px";
+  setTimeout(()=>document.addEventListener("click",notifDehors),0);
+  marquerVu();
+}
+function notifDehors(e){const pn=$("#notifPanel");if(!pn){document.removeEventListener("click",notifDehors);return}if(!pn.contains(e.target)&&!e.target.closest(".bell")){pn.remove();document.removeEventListener("click",notifDehors)}}
 async function loadAdmin(){
   const [s,d,n,m]=await Promise.all([
     sb.from("signalements").select("*").order("created_at",{ascending:false}).limit(500),
@@ -152,7 +192,7 @@ async function loadAdmin(){
   ]);
   ADM.sig=s.data||[];ADM.dem=d.data||[];ADM.ins=n.data||[];ADM.mem=m.data||[];
 }
-async function refresh(){await loadAll();if(IS_ADMIN)await loadAdmin();updateNav();}
+async function refresh(){await loadAll();if(IS_ADMIN)await loadAdmin();try{await loadNotifs()}catch(e){NOTIFS=[]}updateNav();}
 function updateNav(){
   const nM=(ADM.mem||[]).filter(x=>x.statut==="attente").length;
   const n=ADM.sig.filter(s=>s.etat==="nouveau").length+ADM.dem.filter(d=>!d.traite).length+nM;
@@ -168,8 +208,8 @@ function updateNav(){
   const plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>';
   const menu=`<button class="btn menu-btn" aria-label="Menu" onclick="document.getElementById('nav').classList.toggle('open')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>`;
   let h;
-  const nb=nbNouveaux();
-  const bell=MEMBRE&&MEMBRE.statut==="valide"?`<a class="btn bell" href="#/pour-vous" title="Pour vous : chantiers de vos alertes" aria-label="Pour vous${nb?", "+nb+" nouveaux chantiers":""}">🔔${nb?`<span class="n">${nb>99?"99+":nb}</span>`:""}</a>`:"";
+  const nb=nbNotifs();
+  const bell=MEMBRE&&MEMBRE.statut==="valide"?`<a class="btn bell" href="#/pour-vous" onclick="toggleNotifs(event)" title="Notifications" aria-label="Notifications${nb?", "+nb+" non lues":""}">🔔${nb?`<span class="n">${nb>99?"99+":nb}</span>`:""}</a>`:"";
   const prof=MEMBRE?`<a class="btn hide-sm" href="#/profil" title="Modifier mon profil">👤 ${esc(String(MEMBRE.nom||"").trim().split(/\s+/)[0]||"Mon profil")}</a>`:"";
   if(CAN_SIGNAL())h=`${bell}${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
   else if(SESSION)h=`${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a>${MEMBRE&&MEMBRE.statut==="attente"?`<a class="btn primary" href="#/signaler">📷 <span>Débloquer mon accès</span></a>`:`<a class="btn primary" href="#/">${MEMBRE&&MEMBRE.statut==="refuse"?"Accès refusé":"Compte en attente"}</a>`}`;
@@ -2135,7 +2175,7 @@ async function saveProfil(e){
 let lastView="";
 function route(){
   maps.forEach(m=>m.remove());maps=[];
-  closeModal();closeLb();$("#nav").classList.remove("open");
+  closeModal();closeLb();$("#nav").classList.remove("open");{const pn=$("#notifPanel");if(pn)pn.remove()}
   const app=$("#app");
   if(/access_token|type=recovery|error_description/.test(location.hash)){app.innerHTML='<div class="loading"><div class="spin"></div>Connexion…</div>';return}
   if(!READY)return;
@@ -2330,14 +2370,14 @@ function dlVisuel(){
   catch(e){console.error(e);toast("La photo du chantier bloque le téléchargement. Réessayez sans photo.")}
 }
 function postTexte(c){
-  return `🏗️ ${c.nom} · ${vNom(c.v)}\n\nJe suis fier de partager ce chantier sur BTP Direct, la communauté du BTP, de la construction et de l'architecture au Maroc 🇲🇦\n\nSur BTP Direct, tous les chantiers du Maroc sont au même endroit : qui construit quoi, où et avec qui.\n\n👉 Découvrez ce chantier et ses intervenants : ${shareUrl(c.id)}\n\n#BTP #Construction #Architecture #Maroc #${slugify(vNom(c.v)).replace(/-/g,"")} #BTPDirect`;
+  return `🏗️ ${c.nom} · ${vNom(c.v)}\n\nJe suis fier de partager ce chantier sur @BTP Direct, la communauté du BTP, de la construction et de l'architecture au Maroc 🇲🇦\n\nSur BTP Direct, tous les chantiers du Maroc sont au même endroit : qui construit quoi, où et avec qui.\n\n👉 Découvrez ce chantier et ses intervenants : ${shareUrl(c.id)}\n\n#BTP #Construction #Architecture #Maroc #${slugify(vNom(c.v)).replace(/-/g,"")} #BTPDirect`;
 }
 function liToken(){try{const o=JSON.parse(sessionStorage.getItem("btp_li")||"null");return o&&o.e>Date.now()&&o.u===(SESSION&&SESSION.user.id)?o.t:null}catch(e){return null}}
 function saveLiToken(s){try{if(s&&s.provider_token)sessionStorage.setItem("btp_li",JSON.stringify({t:s.provider_token,u:s.user.id,e:Date.now()+50*60000}))}catch(e){}}
 const estMobile=()=>/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
 function shareLinkedIn(cid){
   const c=CH.find(x=>x.id===cid);if(!c)return;
-  const t=postTexte(c);
+  const t=postTexte(c).replace("@BTP Direct","BTP Direct");
   if(estMobile()&&VIS.blob&&navigator.canShare){
     const f=new File([VIS.blob],`btp-direct-${slugify(c.nom)}.png`,{type:"image/png"});
     if(navigator.canShare({files:[f]})){
@@ -2374,7 +2414,7 @@ async function publierLinkedIn(cid){
 }
 async function copyPost(cid){
   const c=CH.find(x=>x.id===cid);if(!c)return;
-  const t=postTexte(c);
+  const t=postTexte(c).replace("@BTP Direct","BTP Direct");
   try{await navigator.clipboard.writeText(t);toast("Texte copié : collez-le dans votre post LinkedIn")}catch(e){openModal(`<h2>Texte du post</h2><textarea style="width:100%;min-height:220px" readonly>${esc(t)}</textarea>`)}
 }
 
