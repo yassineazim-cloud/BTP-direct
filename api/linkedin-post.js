@@ -8,8 +8,18 @@ function version() {
   const d = new Date(); d.setUTCMonth(d.getUTCMonth() - 2);
   return d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, "0");
 }
+// Page LinkedIn BTP Direct à taguer dans les posts des membres.
+// ID = le numéro visible dans l'adresse de la page en mode admin : linkedin.com/company/123456789/admin/
+// NOM = le nom exact de la page, lettre pour lettre (sinon LinkedIn n'affiche pas le tag).
+const PAGE_ID = process.env.LINKEDIN_PAGE_ID || "105811852";
+const PAGE_NOM = process.env.LINKEDIN_PAGE_NOM || "BTP Direct";
+const TAG = "@BTP Direct";
+
 // Format « little text » de LinkedIn : caractères réservés échappés, #mots transformés en hashtags
 function littleText(t) {
+  return t.split(TAG).map(littleBase).join(PAGE_ID ? "@[" + PAGE_NOM + "](urn:li:organization:" + PAGE_ID + ")" : "BTP Direct");
+}
+function littleBase(t) {
   return t.split(/(#[\p{L}\p{N}_]+)/u).map(part => {
     if (/^#[\p{L}\p{N}_]+$/u.test(part)) return "{hashtag|\\#|" + part.slice(1) + "}";
     return part.replace(/[\\|{}@\[\]()<>#*_~]/g, c => "\\" + c);
