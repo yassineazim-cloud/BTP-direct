@@ -168,8 +168,23 @@ async function loadNotifs(){
   NOTIFS=L.sort((a,b)=>new Date(b.d)-new Date(a.d)).slice(0,25);
 }
 function nbNotifs(){const t=new Date(vuLe(MEMBRE||{}));return NOTIFS.filter(n=>new Date(n.d)>t).length}
+const NOTIF_CSS=`.notif-panel{position:fixed;right:16px;width:380px;max-width:calc(100vw - 24px);max-height:min(560px,calc(100vh - 90px));display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);z-index:1100;overflow:hidden}
+.notif-h{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);font-size:16px}
+.notif-x{background:none;border:0;font-size:16px;cursor:pointer;color:var(--muted);padding:4px 6px}
+.notif-list{overflow-y:auto;flex:1}
+.notif{display:flex;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;align-items:flex-start}
+.notif:hover{background:var(--bg)}
+.notif.neuf{background:var(--accent-soft)}
+.notif.neuf .notif-t::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
+.notif-ic{font-size:20px;line-height:1.2;flex:none}
+.notif-t{display:block;font-size:14px;line-height:1.35}
+.notif small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
+.notif-vide{padding:26px 18px;text-align:center;color:var(--muted);font-size:14px;line-height:1.5}
+.notif-f{display:block;text-align:center;padding:11px;font-weight:600;color:var(--accent);text-decoration:none;border-top:1px solid var(--line)}
+@media (max-width:560px){.notif-panel{right:12px;left:12px;width:auto}}`;
 function toggleNotifs(e){
-  if(e)e.preventDefault();
+  if(e){e.preventDefault();e.stopPropagation()}
+  if(!document.getElementById("notifCss")){const st=document.createElement("style");st.id="notifCss";st.textContent=NOTIF_CSS;document.head.appendChild(st)}
   let pn=$("#notifPanel");
   if(pn){pn.remove();return}
   const t=new Date(vuLe(MEMBRE||{}));
