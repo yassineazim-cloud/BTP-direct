@@ -18,7 +18,8 @@ const PALETTE=["#0e3468","#2f7d4f","#b5562b","#6b4fa0","#a3191f","#8a5a00","#3b6
 const OFFRES_MEMBRES=!!(window.BTP_CONFIG||{}).OFFRES_MEMBRES;
 let sb=null, SESSION=null, IS_ADMIN=false, SITE_PUBLIC=false, PUBS_ON=false, ANNUAIRE_ON=false, FICHES_SQL=false, READY=false;
 let VILLES={}, CO={}, CH=[];
-let ADM={sig:[],dem:[],ins:[],mem:[]};
+let ADM={sig:[],dem:[],ins:[],mem:[],off:[]};
+let OFFRES=[],OFFRES_SQL=false,OFF_REG={ouvert:true,jours:30,mention:""};
 const PROFILS=["Entreprise générale / BTP","Architecte","Bureau d'études","Bureau de contrôle","Promoteur / maître d'ouvrage","Fournisseur / fabricant","Sous-traitant / artisan","Loueur de matériel","Particulier","Étudiant","Autre"];
 const INTERETS=["Trouver des chantiers et des clients","Suivre les appels d'offres","Contacter les décideurs","Faire connaître mon entreprise","Veille du marché","Simple curiosité"];
 
@@ -118,7 +119,7 @@ async function loadAll(){
   FICHES_SQL=i.data.some(x=>"fiche_complete" in x);
   CO={};i.data.forEach(x=>CO[x.id]=mapCo(x));
   CH=c.data.map(mapChantier).sort(rangCmp);
-  await Promise.all([loadCounts(),loadPubs()]);
+  await Promise.all([loadCounts(),loadPubs(),loadOffres()]);
 }
 /* Compteurs J'aime / commentaires pour les cartes */
 let LIKES={}, NCOM={};
@@ -213,24 +214,26 @@ function toggleNotifs(e){
 }
 function notifDehors(e){const pn=$("#notifPanel");if(!pn){document.removeEventListener("click",notifDehors);return}if(!pn.contains(e.target)&&!e.target.closest(".bell")){pn.remove();document.removeEventListener("click",notifDehors)}}
 async function loadAdmin(){
-  const [s,d,n,m]=await Promise.all([
+  const [s,d,n,m,o]=await Promise.all([
     sb.from("signalements").select("*").order("created_at",{ascending:false}).limit(500),
     sb.from("demandes").select("*").order("created_at",{ascending:false}).limit(500),
     sb.from("inscriptions").select("*").order("created_at",{ascending:false}).limit(5000),
-    sb.from("membres").select("*").order("created_at",{ascending:false}).limit(5000)
+    sb.from("membres").select("*").order("created_at",{ascending:false}).limit(5000),
+    sb.from("offres_emploi").select("*").order("created_at",{ascending:false}).limit(1000)
   ]);
-  ADM.sig=s.data||[];ADM.dem=d.data||[];ADM.ins=n.data||[];ADM.mem=m.data||[];
+  ADM.sig=s.data||[];ADM.dem=d.data||[];ADM.ins=n.data||[];ADM.mem=m.data||[];ADM.off=o.data||[];
 }
 async function refresh(){await loadAll();if(IS_ADMIN){await loadAdmin();majApercus()}try{await loadNotifs()}catch(e){NOTIFS=[]}updateNav();}
 function updateNav(){
   const nM=(ADM.mem||[]).filter(x=>x.statut==="attente").length;
-  const n=ADM.sig.filter(s=>s.etat==="nouveau").length+ADM.dem.filter(d=>!d.traite).length+nM;
+  const n=ADM.sig.filter(s=>s.etat==="nouveau").length+ADM.dem.filter(d=>!d.traite).length+nM+(ADM.off||[]).filter(o=>o.etat==="attente").length;
   $("#navAdmin").hidden=!IS_ADMIN;
   $("#navAdmin").innerHTML="Modération"+(n?` <span class="tag" style="background:var(--accent);color:#fff;padding:1px 7px">${n}</span>`:"");
   const acc=ACCESS();
-  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc||(a.dataset.r==="entreprises"&&!ANNUAIRE_ON)});
+  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r==="emplois")a.hidden=!OFFRES_SQL;else if(a.dataset.r!=="home")a.hidden=!acc||(a.dataset.r==="entreprises"&&!ANNUAIRE_ON)});
   const nd=$("#navDisc");if(nd)nd.hidden=!(acc&&DISC_MEMBRE());
   $$(".acc-only").forEach(x=>x.hidden=!acc);
+  $$(".off-only").forEach(x=>x.hidden=!OFFRES_SQL);
   const fo=$("#ftPlans");if(fo)fo.style.display=OFFRES_MEMBRES?"":"none";
   const fa=$("#ftAnn");if(fa)fa.style.display=ANNUAIRE_ON?"":"none";
   let np=$("#navProfil");if(!np){np=document.createElement("a");np.id="navProfil";np.href="#/profil";np.dataset.r="profil";np.className="nav-sm";np.textContent="Mon profil";$("#navOut").before(np)}
@@ -242,7 +245,7 @@ function updateNav(){
   const nb=nbNotifs();
   const bell=MEMBRE&&MEMBRE.statut==="valide"?`<a class="btn bell" href="#/pour-vous" onclick="toggleNotifs(event)" title="Notifications" aria-label="Notifications${nb?", "+nb+" non lues":""}">🔔${nb?`<span class="n">${nb>99?"99+":nb}</span>`:""}</a>`:"";
   const prof=MEMBRE?`<a class="btn hide-sm" href="#/profil" title="Modifier mon profil">👤 ${esc(String(MEMBRE.nom||"").trim().split(/\s+/)[0]||"Mon profil")}</a>`:"";
-  if(CAN_SIGNAL())h=`${bell}${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
+  if(CAN_SIGNAL())h=`${bell}${prof}${MEMBRE?"":`<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a>`}<a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
   else if(SESSION)h=`${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/">${MEMBRE&&MEMBRE.statut==="refuse"?"Accès refusé":"Compte en attente"}</a>`;
   else h=`<a class="btn hide-sm" href="#/connexion">Se connecter</a><a class="btn primary" href="#/inscription"><span>Inscrivez-vous pour y accéder</span><b class="sm-only">S'inscrire</b></a>`;
   $("#topAct").innerHTML=h+menu;
@@ -490,6 +493,7 @@ function vHome(){
     <div class="cities">${cities.map(c=>`<a class="city" href="#/ville/${c.k}"><div><b>${esc(VILLES[c.k].n)}</b><small>${esc(VILLES[c.k].r)}</small></div><span class="n">${c.n}</span></a>`).join("")}</div>
   </div></section>
 
+  ${offBloc()}
   <section class="blk" style="padding-top:0"><div class="wrap">${ctaBlock()}</div></section>`;
 }
 
@@ -1526,6 +1530,7 @@ function vBientot(){
    <div class="sec-h"><div><h2>🔒 <span id="vrN">Les derniers chantiers</span></h2><p>Les fiches complètes, les intervenants et la carte s'ouvrent dès votre inscription.</p></div></div>
    <div class="grid" id="vrGrid"></div>
    <p style="text-align:center;margin:26px 0 0"><a class="btn primary lg" href="#/inscription" onclick="versForm(event)">Rejoindre la plateforme</a></p></div></section>
+  ${offBloc()}
   <section class="blk" id="acces"><div class="wrap"><div class="form-wrap">
    <form class="form" id="insForm" onsubmit="doSignup(event)">
     <h2 style="font-size:24px">Rejoindre la communauté</h2>
@@ -1643,11 +1648,11 @@ function newPasswordModal(){
   openModal(`<h2>Nouveau mot de passe</h2><p>Choisissez votre nouveau mot de passe.</p><form onsubmit="setPwd(event)"><div class="field"><label for="np">Nouveau mot de passe</label><input id="np" type="password" minlength="8" required autocomplete="new-password"></div><button class="btn primary lg" style="width:100%">Enregistrer</button></form>`);
 }
 async function setPwd(e){e.preventDefault();const {error}=await sb.auth.updateUser({password:$("#np").value});closeModal();toast(error?"Erreur : "+error.message:"Mot de passe modifié");location.hash=IS_ADMIN?"#/admin":"#/"}
-async function logout(){await sb.auth.signOut();SESSION=null;IS_ADMIN=false;MEMBRE=null;ADM={sig:[],dem:[],ins:[],mem:[]};await refresh();location.hash="#/";route()}
+async function logout(){await sb.auth.signOut();SESSION=null;IS_ADMIN=false;MEMBRE=null;ADM={sig:[],dem:[],ins:[],mem:[],off:[]};await refresh();location.hash="#/";route()}
 
 function admTabs(cur){
   const nS=ADM.sig.filter(s=>s.etat==="nouveau").length, nD=ADM.dem.filter(d=>!d.traite).length;
-  const t=[["signalements","Signalements",nS],["chantiers","Chantiers",0],["demandes","Demandes",nD],["entreprises","Entreprises",0],["inscrits","Inscrits",(ADM.mem||[]).filter(x=>x.statut==="attente").length],["contributeurs","Contributeurs",0],["publicites","Publicités",0],["reglages","Réglages",0]];
+  const t=[["signalements","Signalements",nS],["chantiers","Chantiers",0],["offres","Offres d'emploi",(ADM.off||[]).filter(o=>o.etat==="attente").length],["demandes","Demandes",nD],["entreprises","Entreprises",0],["inscrits","Inscrits",(ADM.mem||[]).filter(x=>x.statut==="attente").length],["contributeurs","Contributeurs",0],["publicites","Publicités",0],["reglages","Réglages",0]];
   return `<div class="crumbs"><a href="#/">Accueil</a> › Modération</div>
    <div class="page-h"><div><h1>Espace équipe</h1><p>Connecté : ${esc(SESSION.user.email)} · <a href="#/" onclick="logout();return false" style="color:var(--accent)">Se déconnecter</a></p></div><a class="btn primary" href="#/admin/edit/nouveau">+ Nouveau chantier</a></div>
    <div class="tabs">${t.map(([k,l,n])=>`<a href="#/admin/${k}" ${k===cur?'aria-current="page"':""}>${l}${n?`<span class="n">${n}</span>`:""}</a>`).join("")}</div>`;
@@ -2181,6 +2186,12 @@ function vAdmReg(){
     <p class="muted">${ANNUAIRE_ON?"<b style='color:var(--ao)'>Visible</b> : l'annuaire est dans le menu et en bas de page.":"<b style='color:var(--fini)'>Caché</b> : l'annuaire n'est plus dans les menus. Les fiches des entreprises restent accessibles depuis les chantiers et rien n'est supprimé."} Il ne montre que les entreprises qui ont la fiche complète.</p>
     <button class="btn lg" onclick="setAnnuaire(${!ANNUAIRE_ON})">${ANNUAIRE_ON?"Cacher l'annuaire":"Réafficher l'annuaire"}</button>
    </div>
+   ${OFFRES_SQL?`<div class="panel" style="max-width:640px"><h2>Offres d'emploi</h2>
+    <p class="muted">${OFF_REG.ouvert?"<b style='color:var(--fini)'>Visibles par tout le monde</b>, même sans compte : les candidats qui viennent de LinkedIn peuvent postuler tout de suite.":"<b style='color:var(--ao)'>Réservées aux inscrits</b> : un candidat doit créer un compte pour lire une offre."}</p>
+    <button class="btn lg" onclick="setOffReg({offres_sans_inscription:${!OFF_REG.ouvert}},'Réglage enregistré')">${OFF_REG.ouvert?"Réserver aux inscrits":"Ouvrir à tout le monde"}</button>
+    <form class="field" style="margin:16px 0 0" onsubmit="event.preventDefault();setOffReg({offres_mention:$('#rgMen').value.trim()},'Mention enregistrée')"><label for="rgMen">Mention du prix pour les recruteurs <span class="hint">(videz le champ pour ne rien afficher)</span></label><div style="display:flex;gap:8px"><input id="rgMen" maxlength="80" value="${esc(OFF_REG.mention)}"><button class="btn">Enregistrer</button></div></form>
+    <div class="field" style="margin:16px 0 0;max-width:320px"><label for="rgOff">Durée d'une offre en ligne</label><select id="rgOff" onchange="setOffReg({offres_duree_jours:+this.value},'Durée enregistrée pour les prochaines offres')">${[...new Set([15,30,45,60,90,+OFF_REG.jours])].sort((a,b)=>a-b).map(j=>`<option value="${j}" ${j===+OFF_REG.jours?"selected":""}>${j} jours</option>`).join("")}</select></div>
+   </div>`:""}
    <div class="panel" style="max-width:640px"><h2>Bon à savoir</h2><p class="muted" style="margin:0">Pour ajouter une ville qui manque, ou modifier le numéro WhatsApp et les liens LinkedIn, demandez à Claude : c'est une petite modification.</p></div></div>`;
 }
 async function setAnnuaire(v){const {error}=await sb.from("reglages").update({annuaire_visible:v}).eq("id",1);if(error)return toast(/annuaire_visible/.test(error.message)?"Collez d'abord le fichier 26-fiches-entreprises.sql dans Supabase.":"Erreur : "+error.message);await refresh();updateNav();route();toast(v?"Annuaire visible sur le site":"Annuaire caché")}
@@ -2248,6 +2259,10 @@ function route(){
     else if(a==="chantiers")app.innerHTML=vAdmCh();
     else if(a==="demandes")app.innerHTML=vAdmDem();
     else if(a==="entreprises")app.innerHTML=vAdmCo();
+    else if(a==="offres"){
+      const o=b&&ADM.off.find(x=>String(x.id)===b);if(o)OFF_VUE=offExp(o)||o.etat==="refusee"?"finie":o.etat;
+      app.innerHTML=vAdmOff();offVignettes();if(o)openPostOffre(o.id);
+    }
     else if(a==="reglages")app.innerHTML=vAdmReg();
     else if(a==="inscrits")app.innerHTML=vAdmMem();
     else if(a==="contributeurs")app.innerHTML=vAdmCt();
@@ -2257,6 +2272,9 @@ function route(){
   }
   else if(r==="connexion"){if(SESSION){location.hash=IS_ADMIN?"#/admin":"#/";return}app.innerHTML=vLogin(false);navKey="home"}
   else if(r==="profil"){if(!SESSION){location.hash="#/connexion";return}app.innerHTML=vProfil();navKey="profil"}
+  else if(r==="emplois"&&OFFRES_SQL){app.innerHTML=vEmplois();drawEmplois()}
+  else if(r==="emploi"&&OFFRES_SQL){app.innerHTML=vEmploi(a);offVue(+a);navKey="emplois"}
+  else if(r==="recruter"&&OFFRES_SQL){app.innerHTML=vRecruter();offApercuInit();navKey="emplois"}
   else if(r==="inscription"&&!SESSION){app.innerHTML=vBientot();loadVerrou().then(()=>{const f=$("#acces");if(f)f.scrollIntoView({behavior:"smooth"})});navKey="home"}
   else if(SESSION&&!ACCESS()){app.innerHTML=vAttente();navKey="home"}
   else if(r==="signaler"&&CAN_SIGNAL()){app.innerHTML=vSignal()}
@@ -2474,6 +2492,368 @@ async function copyPost(cid){
   const t=postTexte(c).replace("@BTP Direct","BTP Direct");
   try{await navigator.clipboard.writeText(t);toast("Texte copié : collez-le dans votre post LinkedIn")}catch(e){openModal(`<h2>Texte du post</h2><textarea style="width:100%;min-height:220px" readonly>${esc(t)}</textarea>`)}
 }
+
+/* =========================================================
+   OFFRES D'EMPLOI
+   Le recruteur envoie son offre, l'administrateur la vérifie, puis la publie
+   lui-même sur la page LinkedIn BTP Direct avec le visuel et le texte préparés ici.
+   ========================================================= */
+const CONTRATS=["CDI","CDD","Intérim","Stage","Freelance / mission"];
+const EXPERIENCES=["Débutant accepté","1 à 3 ans","3 à 5 ans","5 à 10 ans","Plus de 10 ans"];
+const offVille=o=>vNom(o.ville_id)||"Plusieurs villes";
+const offUrl=id=>location.origin+"/o/"+id;
+const offLogo=(o,s=56)=>/^data:image\/jpeg;base64,[\w+/=]+$/.test(o.logo||"")?`<img src="${o.logo}" alt="" style="width:${s}px;height:${s}px;object-fit:contain;border-radius:12px;border:1px solid var(--line);background:#fff;flex:none">`:`<div class="co-logo" style="width:${s}px;height:${s}px;border-radius:12px;font-size:${Math.round(s*.34)}px;background:#0e3468">${esc(initials(o.entreprise))}</div>`;
+const offTags=o=>`<span class="tag">${esc(o.contrat)}</span> <span class="tag">${esc(o.experience)}</span>${o.nb_postes>1?` <span class="tag">${o.nb_postes} postes</span>`:""}`;
+async function loadOffres(){
+  OFFRES=[];
+  try{const {data,error}=await sb.rpc("offres_publiques");OFFRES_SQL=!error;if(!error)OFFRES=data||[]}catch(e){OFFRES_SQL=false}
+  try{const {data,error}=await sb.from("reglages").select("offres_sans_inscription,offres_duree_jours,offres_mention").eq("id",1).maybeSingle();if(!error&&data)OFF_REG={ouvert:data.offres_sans_inscription,jours:data.offres_duree_jours,mention:data.offres_mention||""}}catch(e){}
+}
+const offCarte=o=>`<a class="disc-item off-item" href="#/emploi/${o.id}">${offLogo(o)}<div style="flex:1;min-width:0"><h3 style="margin-top:0">${esc(o.poste)}</h3><small><b>${esc(o.entreprise)}</b> · ${esc(offVille(o))} · ${esc(ago(o.publie_le))}</small><div class="off-tags">${offTags(o)}</div></div><span class="off-go">Voir l'offre →</span></a>`;
+function offCta(){
+  return `<div class="cta"><div><h2>Vous recrutez ?</h2><p>Entreprises, bureaux d'études, architectes, fournisseurs et fabricants de matériaux : nous publions votre offre sur la page LinkedIn BTP Direct, et les CV arrivent dans votre boîte mail.</p>
+   <div class="acts"><a class="btn primary lg" href="#/recruter">Publier une offre d'emploi</a>${offPrix()}</div></div>
+   <ol class="steps"><li><span class="n">1</span><div><b>Vous décrivez le poste</b><span class="muted">Un formulaire court, sans créer de compte.</span></div></li>
+   <li><span class="n">2</span><div><b>On vérifie et on crée le visuel</b><span class="muted">Une image et un texte aux couleurs de BTP Direct.</span></div></li>
+   <li><span class="n">3</span><div><b>On publie sur notre page LinkedIn</b><span class="muted">Vous recevez les CV par e-mail.</span></div></li></ol></div>`;
+}
+/* Mention du prix (« Gratuit en ce moment »), modifiable dans Modération > Réglages. Vide = rien ne s'affiche. */
+const offPrix=()=>OFF_REG.mention?`<span class="off-prix">${esc(OFF_REG.mention)}</span>`:"";
+/* Rubrique emploi sur l'accueil : bloc à part, caché quand il n'y a aucune offre */
+const offBoite=o=>`<a class="off-boite" href="#/emploi/${o.id}"><div class="off-boite-h">${offLogo(o,52)}<div><b>${esc(o.entreprise)}</b><small>${esc(offVille(o))}</small></div></div><h3>${esc(o.poste)}</h3><div class="off-tags">${offTags(o)}</div><span class="off-go">Voir l'offre →</span></a>`;
+function offBloc(){
+  if(!OFFRES.length)return "";
+  return `<section class="off-band" aria-label="Offres d'emploi"><div class="wrap"><div class="off-band-h"><div><span class="off-sur">Espace emploi</span><h2>Ils recrutent en ce moment</h2><p>Travaux, études, commerce, direction : les offres des entreprises et des fournisseurs du secteur.</p></div><a class="btn brand2" href="#/emplois">Toutes les offres (${OFFRES.length})</a></div>
+   <div class="off-grille">${OFFRES.slice(0,3).map(offBoite).join("")}</div>
+   <p class="off-rec">Vous recrutez ? <a href="#/recruter">Publiez votre offre d'emploi</a> ${offPrix()}</p></div></section>`;
+}
+let OFF_F={v:"",c:"",q:""};
+function vEmplois(){
+  const ferme=!OFF_REG.ouvert&&!ACCESS();
+  const vs=Object.keys(VILLES).filter(k=>OFFRES.some(o=>o.ville_id===k)),cs=CONTRATS.filter(k=>OFFRES.some(o=>o.contrat===k));
+  if(OFF_F.v&&!vs.includes(OFF_F.v))OFF_F.v="";if(OFF_F.c&&!cs.includes(OFF_F.c))OFF_F.c="";
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Offres d'emploi</div>
+   <div class="page-h"><div><h1>Offres d'emploi</h1><p>Travaux, études, commerce, logistique, direction : tous les métiers du bâtiment et de ses fournisseurs.</p></div><a class="btn primary lg" href="#/recruter">Publier une offre d'emploi</a></div>
+   ${ferme?`<div class="empty">🔒 Les offres d'emploi sont réservées aux inscrits.<br><a href="#/inscription" style="color:var(--accent);font-weight:600">Rejoindre la communauté</a></div>`
+   :OFFRES.length?`<div class="off-filtres"><input id="ofQ" type="search" placeholder="Poste ou entreprise…" aria-label="Rechercher une offre" value="${esc(OFF_F.q)}" oninput="OFF_F.q=this.value;drawEmplois()">
+     <select aria-label="Ville" onchange="OFF_F.v=this.value;drawEmplois()"><option value="">Toutes les villes</option>${vs.map(k=>`<option value="${k}" ${OFF_F.v===k?"selected":""}>${esc(vNom(k))}</option>`).join("")}</select>
+     <select aria-label="Contrat" onchange="OFF_F.c=this.value;drawEmplois()"><option value="">Tous les contrats</option>${cs.map(k=>`<option ${OFF_F.c===k?"selected":""}>${esc(k)}</option>`).join("")}</select></div><div id="ofL"></div>`
+   :`<div class="empty">Les premières offres arrivent bientôt.</div>`}
+   <div style="margin:26px 0 40px">${offCta()}</div></div>`;
+}
+function drawEmplois(){
+  const el=$("#ofL");if(!el)return;const q=norm(OFF_F.q);
+  const L=OFFRES.filter(o=>(!OFF_F.v||o.ville_id===OFF_F.v||!o.ville_id)&&(!OFF_F.c||o.contrat===OFF_F.c)&&(!q||norm(o.poste+" "+o.entreprise).includes(q)));
+  el.innerHTML=L.map(offCarte).join("")||'<div class="empty">Aucune offre ne correspond à votre recherche.</div>';
+}
+/* ---------- Postuler ----------
+   Le candidat copie l'adresse de l'entreprise et envoie son CV depuis sa propre boîte mail, sans inscription.
+   L'adresse n'est chargée qu'au clic (fonction contact_offre, fichier SQL 31), pour ne pas l'offrir aux robots. */
+const OFF_CT={},OFF_VUES=new Set();
+function offVue(id){if(OFF_VUES.has(id)||IS_ADMIN||!OFFRES.some(o=>o.id===id))return;OFF_VUES.add(id);sb.rpc("vue_offre",{oid:id}).then(()=>{},()=>{})}
+const offPostuler=o=>`<button class="btn primary lg" style="width:100%" onclick="openPostuler(${o.id},this)">Copier l'adresse pour postuler</button><p class="off-ct">Envoyez votre CV directement à l'entreprise, sans inscription.</p>`;
+async function offCopier(t){try{await navigator.clipboard.writeText(t);return true}catch(e){return false}}
+async function openPostuler(id,b){
+  const o=OFFRES.find(x=>x.id===id);if(!o)return;
+  let mail=OFF_CT[id],copie=false;
+  if(mail)copie=await offCopier(mail);
+  else{
+    if(b)b.disabled=true;
+    const demande=sb.rpc("contact_offre",{oid:id}).then(({data,error})=>{if(error)throw error;return data});
+    // Safari n'autorise la copie que si elle est lancée pendant le clic
+    let presse=null;try{presse=navigator.clipboard.write([new ClipboardItem({"text/plain":demande.then(t=>new Blob([t],{type:"text/plain"}))})]).then(()=>true,()=>false)}catch(e){}
+    try{mail=OFF_CT[id]=await demande}catch(e){
+      console.error(e);if(b)b.disabled=false;const m=String(e&&e.message);
+      return toast(/OFFRE_FERMEE/.test(m)?"Cette offre n'est plus en ligne.":/SANS_ACCORD/.test(m)?"L'adresse de l'entreprise sera bientôt disponible. Revenez un peu plus tard.":"Impossible d'afficher l'adresse. Réessayez dans un instant.");
+    }
+    if(b)b.disabled=false;
+    copie=(presse&&await presse)||await offCopier(mail);
+  }
+  const su="Candidature : "+o.poste,tx=`Bonjour,\n\nJe vous adresse ma candidature au poste de ${o.poste}${o.ville_id?" à "+offVille(o):""}, dont j'ai vu l'annonce sur BTP Direct : ${offUrl(id)}\n\nVous trouverez mon CV en pièce jointe.\n\nCordialement,`;
+  const q=`su=${encodeURIComponent(su)}&body=${encodeURIComponent(tx)}`,adr=encodeURIComponent(mail).replace(/%40/g,"@");
+  openModal(`<h2>Envoyez votre CV</h2><p><b>${esc(o.poste)}</b> · ${esc(o.entreprise)}</p>
+   <div class="off-adr"><b id="offAdr">${esc(mail)}</b><button class="btn off-bleu" id="offAdrB">${copie?"✓ Copiée":"Copier"}</button></div>
+   <p>${copie?"L'adresse est copiée. ":""}Écrivez à cette adresse depuis votre boîte mail et <b>joignez votre CV</b>.</p>
+   <div class="off-mails"><a class="btn" href="mailto:${esc(adr)}?subject=${esc(q.slice(3))}">Ouvrir ma messagerie</a><a class="btn" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=${esc(encodeURIComponent(mail))}&amp;${esc(q)}" target="_blank" rel="noopener">Ouvrir Gmail</a></div>
+   <p class="fine">Le mail s'ouvre déjà rédigé : il reste à ajouter votre CV et votre nom.</p>
+   ${CFG.LINKEDIN_PAGE?`<div class="off-suivre"><span>Ne ratez pas les prochaines offres.</span><a href="${esc(CFG.LINKEDIN_PAGE)}" target="_blank" rel="noopener">Suivre BTP Direct sur LinkedIn</a></div>`:""}`);
+  $("#offAdrB").onclick=async()=>{if(await offCopier(mail)){$("#offAdrB").textContent="✓ Copiée"}else{const g=getSelection();g.selectAllChildren($("#offAdr"));toast("Adresse sélectionnée : copiez-la")}};
+}
+/* Suite de la visite, sous l'offre : autres offres, page LinkedIn, plateforme */
+function offSuite(o){
+  const L=OFFRES.filter(x=>x.id!==o.id).sort((a,b)=>(b.ville_id===o.ville_id)-(a.ville_id===o.ville_id)).slice(0,3);
+  return `${L.length?`<section class="off-autres"><div class="off-band-h"><h2>Autres offres d'emploi</h2><a class="btn" href="#/emplois">Toutes les offres (${OFFRES.length})</a></div><div class="off-grille">${L.map(offBoite).join("")}</div></section>`:""}
+   <div class="off-plus"><div><h3>${ACCESS()?"Suivez BTP Direct sur LinkedIn":"BTP Direct, la communauté du BTP au Maroc"}</h3><p>${ACCESS()?"Les nouvelles offres y paraissent en premier.":"Suivez les projets en cours, les entreprises et les échanges entre professionnels."}</p></div>
+    <div class="off-plus-b">${ACCESS()?"":'<a class="btn" href="#/">Découvrir la plateforme</a>'}${CFG.LINKEDIN_PAGE?`<a class="btn off-bleu" href="${esc(CFG.LINKEDIN_PAGE)}" target="_blank" rel="noopener">Suivre sur LinkedIn</a>`:""}</div></div>`;
+}
+function vEmploi(id){
+  const o=OFFRES.find(x=>String(x.id)===String(id));
+  if(!o)return `<div class="wrap"><div class="empty" style="margin:40px 0">${!OFF_REG.ouvert&&!ACCESS()?`🔒 Les offres d'emploi sont réservées aux inscrits.<br><a href="#/inscription" style="color:var(--accent);font-weight:600">Rejoindre la communauté</a>`:`Cette offre n'est plus en ligne.<br><a href="#/emplois" style="color:var(--accent);font-weight:600">Voir les autres offres</a>`}</div></div>`;
+  const kv=[["Entreprise",o.entreprise],["Ville",offVille(o)],["Contrat",o.contrat],["Expérience",o.experience],["Nombre de postes",o.nb_postes>1?o.nb_postes:""],["Salaire",o.salaire],["Publiée le",dateFr(o.publie_le)],["En ligne jusqu'au",dateFr(o.expire_le)]].filter(x=>x[1]);
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › <a href="#/emplois">Offres d'emploi</a> › ${esc(o.poste)}</div>
+   <div class="off-h">${offLogo(o,76)}<div><h1>${esc(o.poste)}</h1><p><b>${esc(o.entreprise)}</b> · ${esc(offVille(o))}</p><div class="off-tags">${offTags(o)}</div></div></div>
+   <div class="form-wrap off-detail"><div class="panel"><h2>Le poste</h2><div class="off-txt">${esc(o.description)}</div></div>
+   <aside><div class="side-box">${offPostuler(o)}<button class="btn" style="width:100%;margin-top:10px" onclick="partagerOffre(${o.id})">Partager l'offre</button></div>
+    <div class="side-box"><h3>En résumé</h3>${kv.map(([k,v])=>`<div class="lockrow" style="gap:14px"><span class="muted">${k}</span><b style="text-align:right">${esc(v)}</b></div>`).join("")}</div>
+    <div class="side-box"><h3>Restez prudent</h3><p style="margin:0">Un recruteur sérieux ne demande jamais d'argent à un candidat. Si cela arrive, prévenez-nous.</p></div></aside></div>${offSuite(o)}</div>`;
+}
+async function partagerOffre(id){
+  const o=OFFRES.find(x=>x.id===id);if(!o)return;const url=offUrl(id);
+  try{if(navigator.share){await navigator.share({title:o.poste+" · "+o.entreprise,url});return}await navigator.clipboard.writeText(url);toast("Lien copié")}catch(e){}
+}
+
+/* Formulaire : le même pour le recruteur et pour la correction par l'administrateur */
+let OFF_LOGO=null;
+const estMail=t=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(t||"").trim());
+const offMailCv=o=>estMail(o.candidature)?o.candidature:o.contact_email||"";
+const POSTES_EX=["Commercial matériaux de construction","Technico-commercial","Chef de produit","Directeur général","Directeur commercial","Responsable achats","Responsable marketing","Responsable logistique","Magasinier","Comptable","Assistant de direction","Ressources humaines","Conducteur de travaux","Chef de chantier","Ingénieur structure","Ingénieur méthodes","Métreur","Dessinateur projeteur","Architecte","Chef de projet","Responsable qualité","Électricien","Plombier","Topographe","Conducteur d'engins"];
+function offChamps(o={}){
+  const opt=(L,v)=>L.map(x=>`<option ${v===x?"selected":""}>${esc(x)}</option>`).join("");
+  return `<div class="row"><div class="field" style="grid-column:1/-1"><label for="oPoste">Intitulé du poste <span class="req">*</span></label><input id="oPoste" list="oPostes" required minlength="3" maxlength="120" placeholder="Ex. : Commercial, chef de produit, conducteur de travaux…" value="${esc(o.poste||"")}"><datalist id="oPostes">${POSTES_EX.map(x=>`<option value="${esc(x)}">`).join("")}</datalist></div>
+    <div class="field"><label for="oEnt">Entreprise <span class="req">*</span></label><input id="oEnt" required minlength="2" maxlength="120" autocomplete="organization" value="${esc(o.entreprise||"")}"></div>
+    <div class="field"><label for="oVille">Ville <span class="req">*</span></label><select id="oVille" required>${o.id?"":'<option value="">Choisir…</option>'}${Object.entries(VILLES).map(([k,c])=>`<option value="${k}" ${o.ville_id===k?"selected":""}>${esc(c.n)}</option>`).join("")}<option value="*" ${o.id&&!o.ville_id?"selected":""}>Plusieurs villes</option></select></div>
+    <div class="field"><label for="oCt">Contrat <span class="req">*</span></label><select id="oCt" required>${opt(CONTRATS,o.contrat)}</select></div>
+    <div class="field"><label for="oExp">Expérience <span class="req">*</span></label><select id="oExp" required>${opt(EXPERIENCES,o.experience)}</select></div>
+    <div class="field"><label for="oNb">Nombre de postes</label><input id="oNb" type="number" min="1" max="500" value="${+o.nb_postes||1}"></div>
+    <div class="field"><label for="oSal">Salaire <span class="hint">(facultatif)</span></label><input id="oSal" maxlength="80" placeholder="Ex. : 12 000 à 15 000 DH net" value="${esc(o.salaire||"")}"></div></div>
+    <div class="field"><label for="oDesc">Missions et profil recherché <span class="req">*</span></label><textarea id="oDesc" required minlength="30" maxlength="4000" style="min-height:170px" placeholder="Les missions, le profil, la formation, les avantages, la date de démarrage… N'écrivez pas d'e-mail ni de téléphone : les candidats utilisent le bouton « Postuler ».">${esc(o.description||"")}</textarea></div>
+    <div class="field"><label for="oCand">E-mail qui reçoit les CV <span class="req">*</span> <span class="hint">(affiché aux candidats)</span></label><input id="oCand" type="email" required maxlength="200" autocapitalize="off" placeholder="recrutement@votre-societe.ma" value="${esc(offMailCv(o))}"><small class="off-aide">Utilisez de préférence une adresse réservée au recrutement : elle peut recevoir beaucoup de messages.</small></div>
+    <label class="check"><input type="checkbox" id="oAcc" ${o.id?(o.accord_adresse?"checked":""):"required"}><span>${o.id?"Le recruteur accepte":"J'accepte"} que cette adresse soit affichée aux candidats sur la page de l'offre.</span></label>
+    <div class="field"><span class="lab">Logo de l'entreprise <span class="hint">(facultatif, affiché sur le visuel)</span></span><div style="display:flex;gap:12px;align-items:center"><span id="oLogoP">${o.logo?offLogo(o):""}</span><label class="btn" style="cursor:pointer">Choisir un logo<input type="file" accept="image/*" hidden onchange="offChoixLogo(this)"></label></div></div>`;
+}
+async function offChoixLogo(inp){
+  const f=inp.files[0];inp.value="";if(!f)return;
+  try{
+    const im=await fileImage(f),s=Math.min(1,320/Math.max(im.width,im.height)),cv=document.createElement("canvas");
+    cv.width=Math.max(1,Math.round(im.width*s));cv.height=Math.max(1,Math.round(im.height*s));
+    const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0,cv.width,cv.height);
+    let u="";for(const q of [.9,.75,.55,.35]){u=cv.toDataURL("image/jpeg",q);if(u.length<59000)break}
+    if(u.length>=59000)throw new Error("taille");
+    OFF_LOGO=u;$("#oLogoP").innerHTML=offLogo({logo:u,entreprise:""});offApercu();
+  }catch(e){console.error(e);toast("Logo impossible à lire. Essayez une image JPEG ou PNG.")}
+}
+/* Lit le formulaire. Renvoie {err} si le contact des candidatures n'est pas utilisable. */
+function offLire(){
+  const g=id=>$(id).value.trim();
+  const c=g("#oCand");if(!estMail(c))return {err:"Indiquez l'adresse e-mail qui doit recevoir les CV."};
+  return {poste:g("#oPoste"),entreprise:g("#oEnt"),ville_id:$("#oVille").value==="*"?null:$("#oVille").value,contrat:$("#oCt").value,experience:$("#oExp").value,
+    salaire:g("#oSal")||null,nb_postes:Math.max(1,parseInt($("#oNb").value,10)||1),description:g("#oDesc"),candidature:c,accord_adresse:$("#oAcc").checked,logo:OFF_LOGO};
+}
+function vRecruter(){
+  OFF_LOGO=null;OFF_PHOTO=null;const m=MEMBRE||{};
+  return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › <a href="#/emplois">Offres d'emploi</a> › Publier une offre</div>
+   <div class="page-h"><div><h1>Publier une offre d'emploi</h1><p>Votre offre sur la page LinkedIn BTP Direct, auprès d'une communauté connectée et qualifiée. Les CV arrivent dans votre boîte mail.</p></div>${offPrix()}</div>
+   <div class="form-wrap off-form"><form class="form" id="offForm" onsubmit="envoyerOffre(event)" oninput="offApercu()" onchange="offApercu()"><div id="offErr"></div>
+    <h2>1. Le poste</h2>${offChamps({entreprise:m.societe})}
+    <div class="field"><span class="lab">Photo du visuel <span class="hint">(proposée selon le poste, vous pouvez en choisir une autre)</span></span><div id="offPhR"></div></div>
+    <h2>2. Vos coordonnées</h2><p class="muted" style="font-size:13.5px;margin:0 0 12px">Visibles uniquement par l'équipe BTP Direct, pour vérifier l'offre et vous prévenir de sa publication.</p>
+    <div class="row"><div class="field"><label for="oNom">Nom et prénom <span class="req">*</span></label><input id="oNom" required minlength="2" maxlength="120" autocomplete="name" value="${esc(m.nom||"")}"></div>
+     <div class="field"><label for="oTel">Téléphone / WhatsApp <span class="req">*</span></label><input id="oTel" type="tel" required minlength="6" maxlength="50" autocomplete="tel" placeholder="06 12 34 56 78" value="${esc(m.telephone||"")}"></div>
+     <div class="field" style="grid-column:1/-1"><label for="oMail">E-mail professionnel <span class="req">*</span></label><input id="oMail" type="email" required maxlength="200" autocomplete="email" value="${esc(m.email||"")}"></div></div>
+    <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Ne pas remplir<input id="oSite2" tabindex="-1" autocomplete="off"></label></div>
+    <label class="check"><input type="checkbox" required>J'accepte que cette offre, le nom et le logo de l'entreprise soient publiés sur BTP Direct et sur sa page LinkedIn. L'offre est réelle et ne contient aucun critère discriminatoire.</label>
+    <button class="btn primary lg" style="width:100%" id="offB">Envoyer mon offre</button>
+    <p class="fine">Vos informations sont traitées selon notre <a href="confidentialite.html" style="color:var(--accent)">politique de confidentialité</a>.</p></form>
+   <aside><div class="side-box off-vis"><h3>Votre offre sur LinkedIn</h3><p id="offVisT">Exemple : le visuel se met à jour pendant que vous remplissez le formulaire.</p><canvas id="offV" width="1080" height="1350" role="img" aria-label="Aperçu du visuel LinkedIn de votre offre"></canvas></div>
+   <div class="side-box"><h3>Comment ça marche</h3><ol class="steps"><li><span class="n">1</span><div><b>Vous envoyez l'offre</b><span class="muted">Deux minutes, sans créer de compte.</span></div></li>
+    <li><span class="n">2</span><div><b>L'équipe la vérifie</b><span class="muted">Nous vous contactons s'il manque une information.</span></div></li>
+    <li><span class="n">3</span><div><b>Elle paraît sur notre page LinkedIn</b><span class="muted">Avec un visuel, un texte et le lien vers l'offre.</span></div></li>
+    <li><span class="n">4</span><div><b>Vous recevez les CV</b><span class="muted">Directement dans votre boîte mail.</span></div></li></ol></div></aside></div></div>`;
+}
+/* Aperçu en direct : les champs vides gardent l'exemple */
+const OFF_EX={poste:"Commercial matériaux",entreprise:"Votre entreprise",ville_id:"casablanca",contrat:"CDI",experience:"3 à 5 ans",nb_postes:1,salaire:null};
+const OAP={logo:null,ent:null,src:null,bg:null,cle:null};
+let OFF_PHOTO=null;
+function offPhoto(k){OFF_PHOTO=k;offApercu()}
+const offPolices=async()=>{try{await Promise.all(["800 60px Archivo","600 30px Inter","700 24px Inter"].map(f=>document.fonts.load(f)))}catch(e){}};
+async function offApercuInit(){
+  Object.assign(OAP,{ent:null,src:null,bg:null,cle:null});offApercu();
+  const [lg]=await Promise.all([OAP.logo||imgFrom("logo.webp"),offPolices()]);OAP.logo=lg;offApercu();
+}
+function offApercu(){
+  const cv=$("#offV");if(!cv||!$("#oPoste"))return;
+  const g=id=>$(id).value.trim(),vi=$("#oVille").value,rempli=!!(g("#oPoste")&&g("#oEnt"));
+  dessinOffre(cv,{poste:g("#oPoste")||OFF_EX.poste,entreprise:g("#oEnt")||OFF_EX.entreprise,ville_id:vi==="*"?null:vi||OFF_EX.ville_id,contrat:$("#oCt").value,experience:$("#oExp").value,
+    nb_postes:Math.min(500,Math.max(1,parseInt($("#oNb").value,10)||1)),salaire:g("#oSal")||null},OAP);
+  const o={poste:g("#oPoste")||OFF_EX.poste,photo:OFF_PHOTO},cle=photoCle(o);
+  if(OAP.cle!==cle){OAP.cle=cle;$("#offPhR").innerHTML=photoChoix(cle,"offPhoto");photoOffre(o).then(im=>{if(OAP.cle===cle){OAP.bg=im;offApercu()}})}
+  $("#offVisT").textContent=rempli?"Voici à quoi ressemblera votre offre sur la page BTP Direct.":"Exemple : le visuel se met à jour pendant que vous remplissez le formulaire.";
+  if(OAP.src!==OFF_LOGO){const u=OAP.src=OFF_LOGO;imgFrom(u).then(im=>{if(OAP.src===u){OAP.ent=im;offApercu()}})}
+}
+async function envoyerOffre(e){
+  e.preventDefault();const b=$("#offB"),err=t=>{$("#offErr").innerHTML=`<div class="err">${t}</div>`;$("#offErr").scrollIntoView({block:"center"})};
+  const o=offLire();if(o.err)return err(o.err);
+  o.photo=OFF_PHOTO;o.contact_nom=$("#oNom").value.trim();o.contact_tel=$("#oTel").value.trim();o.contact_email=$("#oMail").value.trim();
+  b.disabled=true;b.textContent="Envoi en cours…";
+  if(!$("#oSite2").value){
+    const {error}=await sb.rpc("proposer_offre",{o});
+    if(error){console.error(error);b.disabled=false;b.textContent="Envoyer mon offre";return err(/TROP_OFFRES/.test(error.message||"")?"Vous avez déjà plusieurs offres en attente de vérification. Réessayez un peu plus tard.":"L'envoi n'a pas abouti. Vérifiez les champs et réessayez dans un instant.")}
+  }
+  $("#offForm").outerHTML=`<div class="form success"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="border:0;padding:0;margin:0;font-size:24px">Merci, votre offre est reçue !</h2><p>« ${esc(o.poste)} » est en cours de vérification. Nous vous prévenons dès sa publication sur la page LinkedIn BTP Direct.</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn" href="#/emplois">Voir les offres d'emploi</a><a class="btn primary" href="#/recruter" onclick="setTimeout(route,0)">Envoyer une autre offre</a></div></div>`;
+  window.scrollTo({top:0,behavior:"smooth"});
+  if(IS_ADMIN){await loadAdmin();updateNav()}
+}
+
+/* ---------- Modération des offres ---------- */
+const nfr=n=>(+n||0).toLocaleString("fr-FR");
+/* E-mail ou téléphone écrit dans une description */
+const OFF_COORD=()=>/[^@\s:(<]+@[^@\s]+\.[a-z]{2,}|(\+212|\b0)[\s.-]?[5-8]([\s.-]?\d){8}/gi;
+let OFF_VUE="attente";
+const offExp=o=>o.etat==="publiee"&&new Date(o.expire_le)<=new Date();
+const offWa=t=>{t=String(t||"").replace(/[^\d+]/g,"").replace(/^(\+|00)/,"").replace(/^0/,"212");return t.length>=9?t:""};
+function vAdmOff(){
+  if(!OFFRES_SQL)return `<div class="wrap">${admTabs("offres")}<div class="empty">Collez d'abord le fichier <b>29-offres-emploi.sql</b> dans Supabase, puis rechargez la page.</div></div>`;
+  const L=ADM.off||[],G={attente:L.filter(o=>o.etat==="attente"),publiee:L.filter(o=>o.etat==="publiee"&&!offExp(o)),finie:L.filter(o=>offExp(o)||o.etat==="refusee")};
+  const N={attente:"À vérifier",publiee:"En ligne",finie:"Expirées ou refusées"},list=G[OFF_VUE];
+  return `<div class="wrap">${admTabs("offres")}
+   <div class="toolbar"><div class="off-vues">${Object.keys(N).map(k=>`<button class="btn ${k===OFF_VUE?"off-bleu":""}" onclick="OFF_VUE='${k}';route()">${N[k]} (${G[k].length})</button>`).join("")}</div><a class="btn" href="#/recruter">Ajouter une offre</a></div>
+   ${list.length?`<div class="queue">${list.map(offLigne).join("")}</div>`:`<div class="empty">${OFF_VUE==="attente"?"Aucune offre à vérifier. Les offres envoyées par les recruteurs arrivent ici.":"Aucune offre ici pour le moment."}</div>`}</div>`;
+}
+function offLigne(o){
+  const wa=offWa(o.contact_tel),on=o.etat==="publiee"&&!offExp(o);
+  const msg=on?`Bonjour ${o.contact_nom}, votre offre « ${o.poste} » est publiée sur BTP Direct : ${offUrl(o.id)}`:`Bonjour ${o.contact_nom}, merci pour votre offre « ${o.poste} » sur BTP Direct.`;
+  return `<div class="q-item off-adm"><button class="off-mini" onclick="openPostOffre(${o.id})" title="Voir le visuel et le texte" aria-label="Voir le visuel et le texte"><canvas width="360" height="450" data-off="${o.id}"></canvas></button>
+   <div style="min-width:0"><h3>${esc(o.poste)} ${o.etat==="refusee"?'<span class="badge b-ao">Refusée</span>':offExp(o)?'<span class="badge b-ao">Expirée</span>':""}</h3>
+    <p><b>${esc(o.entreprise)}</b> · ${esc(offVille(o))} · ${esc(ago(o.created_at))}</p><div class="off-tags">${offTags(o)}${o.salaire?` <span class="tag">${esc(o.salaire)}</span>`:""}</div>
+    <details><summary>Lire l'offre</summary><div class="off-txt" style="font-size:14px;margin-top:8px">${esc(o.description)}</div></details>
+    <div class="kv"><b>Adresse pour les CV :</b> ${esc(offMailCv(o))}</div>
+    ${o.etat==="attente"||o.vues===undefined?"":`<div class="off-stats"><span><b>${nfr(o.vues)}</b> vue${o.vues>1?"s":""} de l'offre</span><span><b>${nfr(o.copies)}</b> clic${o.copies>1?"s":""} pour postuler</span></div>`}
+    ${o.accord_adresse===false?'<div class="kv" style="color:var(--ao)">⚠ Le recruteur n\'a pas encore accepté d\'afficher cette adresse : les candidats ne peuvent pas postuler. Demandez-lui, puis cochez son accord dans « Modifier ».</div>':""}
+    ${OFF_COORD().test(o.description)?'<div class="kv" style="color:var(--ao)">⚠ Le texte contient un e-mail ou un téléphone : il est visible par tous sur le site. Il est retiré du texte LinkedIn, pour que les candidats passent par le site. Cliquez sur « Modifier » pour l\'enlever partout.</div>':""}
+    <div class="kv"><b>Recruteur :</b> ${esc(o.contact_nom)} · ${wa?`<a href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(o.contact_tel)} (WhatsApp)</a>`:esc(o.contact_tel)} · <a href="mailto:${esc(encodeURIComponent(o.contact_email).replace(/%40/g,"@"))}?subject=${encodeURIComponent("Votre offre d'emploi sur BTP Direct")}&body=${encodeURIComponent(msg)}" style="color:var(--accent)">${esc(o.contact_email)}</a></div>
+    ${on?`<div class="kv">En ligne jusqu'au <b>${esc(dateFr(o.expire_le))}</b></div><label class="check" style="margin:8px 0 0"><input type="checkbox" ${o.linkedin_le?"checked":""} onchange="offMaj(${o.id},{linkedin_le:this.checked?new Date().toISOString():null},this.checked?'Notée comme publiée sur LinkedIn':'Case décochée')">Publiée sur la page LinkedIn${o.linkedin_le?" le "+esc(dateFr(o.linkedin_le)):""}</label>`:""}</div>
+   <div class="acts">${on?`<button class="btn primary" onclick="openPostOffre(${o.id})">Préparer le post LinkedIn</button><a class="btn" href="#/emploi/${o.id}">Voir sur le site</a><button class="btn" onclick="editOffre(${o.id})">Modifier</button><button class="btn" onclick="offPublier(${o.id},this)">Prolonger de ${+OFF_REG.jours} jours</button><button class="btn" onclick="offMaj(${o.id},{etat:'attente'},'Offre retirée du site')">Retirer du site</button>`
+    :`${o.etat==="attente"?`<button class="btn primary" onclick="openPostOffre(${o.id})">Voir le visuel et le texte</button>`:""}<button class="btn" onclick="offPublier(${o.id},this)">${o.etat==="attente"?"Valider l'offre":"Remettre en ligne"}</button><button class="btn" onclick="editOffre(${o.id})">Modifier</button>${o.etat==="refusee"?"":`<button class="btn" onclick="offMaj(${o.id},{etat:'refusee'},'Offre refusée')">Refuser</button>`}<button class="btn" onclick="offSuppr(${o.id},this)">Supprimer</button>`}</div></div>`;
+}
+async function offVignettes(){
+  const [lg]=await Promise.all([OAP.logo||imgFrom("logo.webp"),offPolices()]);OAP.logo=lg;
+  for(const cv of $$("canvas[data-off]")){const o=ADM.off.find(x=>x.id===+cv.dataset.off);if(o)dessinOffre(cv,o,{logo:lg,bg:await photoOffre(o),ent:await imgFrom(o.logo)})}
+}
+async function offRecharge(){await Promise.all([loadOffres(),loadAdmin()]);updateNav();if(/^#\/admin\/offres\/./.test(location.hash))history.replaceState(null,"","#/admin/offres");route()}
+async function offMaj(id,v,ok){const {error}=await sb.from("offres_emploi").update(v).eq("id",id);if(error)return toast("Erreur : "+error.message);await offRecharge();toast(ok)}
+async function offPublier(id,b){
+  b.disabled=true;const neuf=(ADM.off.find(o=>o.id===id)||{}).etat!=="publiee";
+  const {error}=await sb.rpc("publier_offre",{oid:id});if(error){b.disabled=false;return toast("Erreur : "+error.message)}
+  OFF_VUE="publiee";await offRecharge();
+  if(neuf){openPostOffre(id);toast("Offre validée : téléchargez l'image et copiez le texte")}else toast("Offre en ligne pour "+OFF_REG.jours+" jours");
+}
+async function offSuppr(id,b){
+  if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="Confirmer la suppression";setTimeout(()=>{b.dataset.ok="";b.textContent="Supprimer"},4000);return}
+  const {error}=await sb.from("offres_emploi").delete().eq("id",id);if(error)return toast("Erreur : "+error.message);await offRecharge();toast("Offre supprimée");
+}
+function editOffre(id){
+  const o=ADM.off.find(x=>x.id===id);if(!o)return;OFF_LOGO=o.logo;
+  openModal(`<h2>Modifier l'offre</h2><form onsubmit="saveOffre(event,${id})"><div id="offErr"></div>${offChamps(o)}<button class="btn primary lg" style="width:100%">Enregistrer</button></form>`);
+}
+async function saveOffre(e,id){
+  e.preventDefault();const o=offLire();
+  const {error}=o.err?{error:{message:o.err}}:await sb.from("offres_emploi").update(o).eq("id",id);
+  if(error){$("#offErr").innerHTML=`<div class="err">${esc(error.message)}</div>`;$("#offErr").scrollIntoView({block:"center"});return}
+  await offRecharge();toast("Offre enregistrée");
+}
+
+/* ---------- Visuel et texte pour la page LinkedIn ---------- */
+const VOF={id:null,bg:null,logo:null,ent:null};
+function offTexte(o){
+  const v=offVille(o),tag=s=>"#"+slugify(s).split("-").map(w=>w[0].toUpperCase()+w.slice(1)).join("");
+  let d=String(o.description).replace(OFF_COORD(),"[voir le lien]").replace(/\s*\n\s*\n\s*/g,"\n").trim();if(d.length>700)d=d.slice(0,700).replace(/\s+\S*$/,"")+"…";
+  return `📢 ${o.entreprise} recrute : ${o.poste}\n\n👉 Postulez ici : ${offUrl(o.id)}\n\n📍 ${v}\n📄 ${o.contrat}\n🎯 Expérience : ${o.experience}${o.nb_postes>1?`\n👥 ${o.nb_postes} postes à pourvoir`:""}${o.salaire?`\n💰 ${o.salaire}`:""}\n\n${d}\n\n📩 L'adresse pour envoyer votre CV est sur la page de l'offre : ${offUrl(o.id)}\n\nVous connaissez la bonne personne ? Identifiez-la en commentaire.\n\n#Emploi #Recrutement #BTP #Construction #Maroc${o.ville_id?" "+tag(v):""} #BTPDirect`;
+}
+async function openPostOffre(id){
+  const o=(ADM.off||[]).find(x=>x.id===id);if(!o||!IS_ADMIN)return;
+  Object.assign(VOF,{id,bg:null,logo:null,ent:null});
+  const on=o.etat==="publiee"&&!offExp(o),non=on?"":"disabled style=\"cursor:not-allowed\"";
+  openModal(`<h2>Post LinkedIn de l'offre</h2><p>L'image et le texte sont prêts pour la page BTP Direct.</p>
+   ${on?"":`<div class="off-val"><p>Vérifiez l'offre, puis validez-la : elle s'affiche sur le site et le lien du post fonctionne.</p><button class="btn primary lg" style="width:100%" onclick="offPublier(${id},this)">Valider l'offre</button></div>`}
+   <canvas id="offC" width="1080" height="1350" style="width:100%;max-width:340px;display:block;margin:0 auto 12px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18)"></canvas>
+   <div class="field"><span class="lab">Photo du visuel</span><div id="offPhA">${photoChoix(photoCle(o),"offPhotoAdm")}</div></div>
+   <div style="margin-bottom:16px"><label class="btn" style="cursor:pointer">Utiliser une autre photo<input type="file" accept="image/*" hidden onchange="offFond(this)"></label></div>
+   <div class="field"><label for="offTxt">Texte du post <span class="hint">(modifiable)</span></label><textarea id="offTxt" maxlength="2900" style="min-height:220px;font-size:14px">${esc(offTexte(o))}</textarea></div>
+   <div style="display:grid;gap:8px"><button class="btn lg off-bleu" ${non} onclick="offTele()">1. Télécharger l'image</button><button class="btn lg off-bleu" ${non} onclick="offCopie()">2. Copier le texte</button>
+    <a class="btn lg" style="background:#0a66c2;border-color:#0a66c2;color:#fff" href="${esc(CFG.LINKEDIN_PAGE||"https://www.linkedin.com/")}" target="_blank" rel="noopener">3. Ouvrir la page LinkedIn</a></div>
+   <p class="fine">Sur LinkedIn : « Créer un post », ajoutez l'image, collez le texte et publiez. Cochez ensuite « Publiée sur la page LinkedIn » dans la liste.</p>`);
+  await offPolices();
+  const [lg,en,bg]=await Promise.all([imgFrom("logo.webp"),imgFrom(o.logo),photoOffre(o)]);
+  if(VOF.id!==id)return;VOF.logo=lg;VOF.ent=en;VOF.bg=VOF.bg||bg;drawOffre();
+}
+async function offPhotoAdm(k){
+  const o=ADM.off.find(x=>x.id===VOF.id);if(!o)return;o.photo=k;$("#offPhA").innerHTML=photoChoix(k,"offPhotoAdm");
+  const im=await photoOffre(o);if(VOF.id!==o.id)return;VOF.bg=im;drawOffre();
+  const mini=$(`canvas[data-off="${o.id}"]`);if(mini)dessinOffre(mini,o,VOF);
+  const {error}=await sb.from("offres_emploi").update({photo:k}).eq("id",o.id);if(error)toast("Photo non enregistrée : "+error.message);
+}
+async function offFond(inp){const f=inp.files[0];inp.value="";if(!f)return;const im=await imgFrom(f);if(!im)return toast("Photo impossible à charger. Choisissez-en une autre.");VOF.bg=im;drawOffre()}
+function drawOffre(){const o=(ADM.off||[]).find(x=>x.id===VOF.id);if(o)dessinOffre($("#offC"),o,VOF)}
+/* Banque de photos par famille de métiers (dossier photos-emploi, sources dans SOURCES.txt). Le site en propose une
+   selon le poste ; le recruteur peut en choisir une autre, dans la même famille ou une autre. */
+const PHOTO_FAMILLES={
+  "Chantier":{"equipe":"Équipe sur chantier","gros-oeuvre":"Gros œuvre","ferraillage":"Ferraillage","immeuble":"Immeuble en construction","grues":"Grues","grand-chantier":"Grand chantier","engins":"Engins","route":"Travaux publics"},
+  "Technique et études":{"plans":"Plans","etudes":"Bureau d'études","technique":"Installations techniques","reseau":"Réseau électrique"},
+  "Artisans":{"outils":"Outillage","plomberie":"Plomberie","metal":"Métal et soudure","bois":"Menuiserie","peinture":"Peinture","renovation":"Rénovation","paysage":"Paysage"},
+  "Commercial":{"commercial":"Accord commercial","reunion":"Rendez-vous","showroom":"Showroom","marketing":"Marketing"},
+  "Managérial":{"direction":"Direction","siege":"Salle de réunion","tours":"Siège","bureaux":"Bureaux"},
+  "Administratif":{"administratif":"Administratif","bureau":"Bureau","gestion":"Gestion"},
+  "Logistique":{"entrepot":"Entrepôt","transport":"Transport"}};
+const PHOTOS_EMPLOI=Object.assign({},...Object.values(PHOTO_FAMILLES));
+const photoFamille=k=>Object.keys(PHOTO_FAMILLES).find(f=>PHOTO_FAMILLES[f][k]);
+const PHOTO_METIERS=[[/directeur general|directrice generale|\bdg\b|\bpdg\b|gerant|directeur (commercial|financier|administratif|marketing|des ventes|d.agence|de filiale|regional)|country manager/,["direction","siege","bureaux"]],
+  [/chef(fe)? de produits?|product manager|category|showroom|decorat|conseiller/,["showroom","marketing"]],[/marketing|communication|digital|community/,["marketing"]],
+  [/commercial|vente|vendeu|delegue|business develop|key account|grands comptes|prescripteur|prescription/,["commercial","reunion"]],
+  [/logisti|magasin|entrepot|depot|stock|approvision|supply|cariste/,["entrepot"]],[/livreur|poids lourd|transport|chauffeur(?!.*engin)/,["transport"]],
+  [/comptab|financ|\brh\b|ressources humaines|recrut|assistant|secretaire|achat|acheteur|juri|administrati|gestionnaire|controleur de gestion/,["administratif","bureau","gestion"]],
+  [/electri|courant/,["reseau","outils"]],[/plomb|sanitaire/,["plomberie"]],[/cvc|climat|fluide|hvac|froid|maintenance|genie climatique/,["technique"]],[/soud|metal|charpent|serrur|chaudron|ferronn/,["metal"]],
+  [/peint/,["peinture"]],[/menuis|bois|ebenist|agenc/,["bois"]],[/paysag|espaces? verts|jardin/,["paysage"]],[/renov|rehabilit|platr|carrel|second oeuvre|finition/,["renovation"]],
+  [/engin|pelle|grutier|chauffeur|conducteur de (camion|pelle|niveleuse)|mecanicien/,["engins"]],[/route|voirie|vrd|terrass|travaux publics|assainissement|topograph|geometre|ouvrages? d.art/,["route"]],
+  [/architect/,["tours","plans"]],[/dessin|projeteur|bim|revit|autocad|metre|economiste|etude|structure|methode|calcul/,["plans","etudes"]],
+  [/ferraill|coffr|macon|beton|ouvrier|manoeuvre/,["ferraillage","gros-oeuvre"]],[/directeur|chef de projet|\bopc\b|pilote|promot|qualite|qhse|hse|securite/,["grand-chantier","grues","equipe"]]];
+const PHOTO_DEFAUT=["equipe","gros-oeuvre","immeuble","grues","grand-chantier"];
+function photoAuto(poste){
+  const t=norm(String(poste||"").replace(/œ/gi,"oe")),L=(PHOTO_METIERS.find(x=>x[0].test(t))||[0,PHOTO_DEFAUT])[1];
+  let n=0;for(const c of t)n=(n*31+c.charCodeAt(0))%9973;return L[n%L.length];
+}
+const photoCle=o=>PHOTOS_EMPLOI[o.photo]?o.photo:photoAuto(o.poste);
+const PHOTO_IM={};
+const photoOffre=o=>{const k=photoCle(o);return PHOTO_IM[k]||(PHOTO_IM[k]=imgFrom("photos-emploi/"+k+".jpg"))};
+/* Choix de la photo : la famille d'abord, puis les photos de cette famille */
+const photoChoix=(cle,fn)=>{const F=photoFamille(cle);return `<div class="off-fam">${Object.keys(PHOTO_FAMILLES).map(f=>`<button type="button" aria-pressed="${f===F}" onclick="${fn}('${Object.keys(PHOTO_FAMILLES[f])[0]}')">${f}</button>`).join("")}</div>
+  <div class="off-photos">${Object.entries(PHOTO_FAMILLES[F]).map(([k,l])=>`<button type="button" data-k="${k}" aria-pressed="${k===cle}" title="${esc(l)}" onclick="${fn}('${k}')"><img src="photos-emploi/mini-${k}.jpg" alt="${esc(l)}"></button>`).join("")}</div>`};
+
+/* Visuel d'une offre. im : logo (BTP Direct), ent (logo de l'entreprise, facultatif), bg (photo) */
+function outilsOffre(cv){
+  const x=cv.getContext("2d"),W=1080;x.setTransform(cv.width/W,0,0,cv.width/W,0,0);x.clearRect(0,0,W,1350);x.textBaseline="alphabetic";x.textAlign="left";
+  const F=(w,s,f)=>x.font=`${w} ${s}px ${f==="d"?'Archivo, "Arial Narrow", Arial':'Inter, Arial'}, sans-serif`;
+  const rr=(X,Y,w,h,r)=>{x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()};
+  const fit=(t,max)=>{t=String(t||"");if(x.measureText(t).width<=max)return t;while(t.length>1&&x.measureText(t+"…").width>max)t=t.slice(0,-1);return t.trim()+"…"};
+  const T=(t,X,Y,c,max)=>{x.fillStyle=c;x.fillText(max?fit(t,max):t,X,Y)};
+  // titre dont la taille s'adapte : renvoie les lignes et la taille
+  const titre=(t,max,s0,s1,n)=>{let s=s0,L;for(;;s-=4){F(800,s,"d");L=[];let c="";String(t).split(/\s+/).forEach(w=>{const m=c?c+" "+w:w;if(x.measureText(m).width>max&&c){L.push(c);c=w}else c=m});if(c)L.push(c);if((L.length<=n&&L.every(l=>x.measureText(l).width<=max))||s<=s1)break}
+    if(L.length>n){L.length=n;L[n-1]+=" …"}return {s,L:L.map(l=>fit(l,max))}};
+  const logo=(im,X,Y,d)=>{if(!im)return;x.save();x.beginPath();x.arc(X+d/2,Y+d/2,d/2,0,7);x.fillStyle="#fff";x.fill();x.clip();x.drawImage(im,X,Y,d,d);x.restore()};
+  const image=(im,X,Y,w,h)=>{const s=Math.min(w/im.width,h/im.height);x.drawImage(im,X,Y+(h-im.height*s)/2,im.width*s,im.height*s);return im.width*s};
+  return {x,W,F,rr,fit,T,titre,logo,image};
+}
+const infosOffre=o=>[["Lieu",offVille(o)],["Contrat",o.contrat],["Expérience",o.experience],o.salaire?["Salaire",o.salaire]:["Postes",String(o.nb_postes)]];
+function dessinOffre(cv,o,im){
+  if(!cv)return;im=im||{};
+  const {x,W,F,T,titre,logo,image,rr,fit}=outilsOffre(cv),N="#0e3468",R="#e30a23",G="#66727f";
+  x.fillStyle="#fff";x.fillRect(0,0,W,1350);
+  const H=620;if(im.bg){const b=im.bg,s=Math.max(W/b.width,H/b.height);x.save();x.beginPath();x.rect(0,0,W,H);x.clip();x.drawImage(b,(W-b.width*s)/2,(H-b.height*s)/2,b.width*s,b.height*s);x.restore()}else{x.fillStyle=N;x.fillRect(0,0,W,H)}
+  logo(im.logo,60,56,140);F(700,42);const tw=x.measureText("On recrute").width+56;rr(1020-tw,56,tw,76,12);x.fillStyle=R;x.fill();T("On recrute",1048-tw,109,"#fff");
+  // carte de l'entreprise, à cheval sur la photo : son logo, ou son nom s'il n'y a pas de logo
+  const carte=w=>{x.save();x.shadowColor="rgba(14,30,60,.22)";x.shadowBlur=30;x.shadowOffsetY=8;rr(60,H-100,w,178,18);x.fillStyle="#fff";x.fill();x.restore()};
+  if(im.ent){const s=Math.min(300/im.ent.width,130/im.ent.height),w=im.ent.width*s+56;carte(w);image(im.ent,88,H-76,300,130)}
+  else{const e=titre(o.entreprise,560,52,36,2);F(800,e.s,"d");const w=Math.max(...e.L.map(l=>x.measureText(l).width));carte(w+72);e.L.forEach((l,i)=>T(l,96,H-11+e.s*.36+(i-(e.L.length-1)/2)*e.s*1.1,N))}
+  const t=titre(o.poste,960,72,46,3);let y=H+136;F(600,32);T(o.entreprise+" recrute",60,y,G,960);y+=16;F(800,t.s,"d");t.L.forEach(l=>{y+=t.s*1.08;T(l,60,y,N)});
+  const I=infosOffre(o),b=Math.max(y+76,1040);I.forEach(([l,v],i)=>{const X=60+(i%2)*490,yy=b+Math.floor(i/2)*88;F(500,24);T(l,X,yy,G);F(700,32);T(v,X,yy+40,"#15202b",460)});
+  x.fillStyle=N;x.fillRect(0,1246,W,104);F(700,30);T("Postulez avec le lien du post",60,1309,"#fff");F(500,28);x.textAlign="right";T("Suivez BTP Direct",1020,1309,"#cfdaee");x.textAlign="left";
+}
+function offTele(){
+  const cv=$("#offC"),o=(ADM.off||[]).find(x=>x.id===VOF.id);if(!cv||!o)return;
+  cv.toBlob(b=>{if(!b)return toast("Téléchargement impossible sur cet appareil.");const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=`offre-${slugify(o.poste.replace(/œ/gi,"oe"))}.png`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast("Image téléchargée")},"image/png");
+}
+async function offCopie(){const t=$("#offTxt");try{await navigator.clipboard.writeText(t.value);toast("Texte copié")}catch(e){t.focus();t.select();toast("Sélectionné : copiez avec Ctrl + C")}}
+/* Réglages */
+async function setOffReg(v,ok){const {error}=await sb.from("reglages").update(v).eq("id",1);if(error)return toast(/offres_/.test(error.message)?"Collez d'abord le fichier 29-offres-emploi.sql dans Supabase.":"Erreur : "+error.message);await loadOffres();route();toast(ok)}
 
 /* ---------- Démarrage ---------- */
 (async function init(){
