@@ -221,7 +221,7 @@ async function loadAdmin(){
   ]);
   ADM.sig=s.data||[];ADM.dem=d.data||[];ADM.ins=n.data||[];ADM.mem=m.data||[];
 }
-async function refresh(){await loadAll();if(IS_ADMIN)await loadAdmin();try{await loadNotifs()}catch(e){NOTIFS=[]}updateNav();}
+async function refresh(){await loadAll();if(IS_ADMIN){await loadAdmin();majApercus()}try{await loadNotifs()}catch(e){NOTIFS=[]}updateNav();}
 function updateNav(){
   const nM=(ADM.mem||[]).filter(x=>x.statut==="attente").length;
   const n=ADM.sig.filter(s=>s.etat==="nouveau").length+ADM.dem.filter(d=>!d.traite).length+nM;
@@ -1525,7 +1525,7 @@ function vBientot(){
   <section class="blk" id="verrou" hidden><div class="wrap">
    <div class="sec-h"><div><h2>🔒 <span id="vrN">Les derniers chantiers</span></h2><p>Les fiches complètes, les intervenants et la carte s'ouvrent dès votre inscription.</p></div></div>
    <div class="grid" id="vrGrid"></div>
-   <p style="text-align:center;margin:26px 0 0"><a class="btn primary lg" href="#/inscription" onclick="versForm(event)">🔓 Remplir le formulaire et tout débloquer</a></p></div></section>
+   <p style="text-align:center;margin:26px 0 0"><a class="btn primary lg" href="#/inscription" onclick="versForm(event)">Rejoindre la plateforme</a></p></div></section>
   <section class="blk" id="acces"><div class="wrap"><div class="form-wrap">
    <form class="form" id="insForm" onsubmit="doSignup(event)">
     <h2 style="font-size:24px">Rejoindre la communauté</h2>
@@ -1575,8 +1575,27 @@ async function loadVerrou(){
   const g=$("#vrGrid");if(!g||!l.length)return;
   const n=Number(l[0].total)||l.length;
   $("#vrN").textContent=n>1?`${n} chantiers à débloquer`:"1 chantier à débloquer";
-  g.innerHTML=l.map(c=>`<a class="card" href="#/inscription" onclick="versForm(event)" aria-label="${esc(c.nom)} : inscrivez-vous pour débloquer"><div class="thumb">${imgOr(/^https:\/\//.test(c.photo||"")?c.photo:"",c.id,0,c.nom)}${badge(c.statut)}<span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(14,52,104,.45);font-size:34px" aria-hidden="true">🔒</span></div><div class="card-b"><span class="tag" style="align-self:flex-start">${esc(c.type||"")}</span><h3>${esc(c.nom)}</h3><div class="loc">${pin}${esc(vNom(c.ville_id)||c.ville_id||"")}</div><div class="card-f"><span>🔒 Inscrivez-vous pour voir la fiche et les intervenants</span></div></div></a>`).join("");
+  g.innerHTML=l.map((c,i)=>{const v=vNom(c.ville_id)||"Maroc",ph=/^data:image\/jpeg;base64,[\w+/=]+$/.test(c.photo||"");
+    return `<a class="card" href="#/inscription" onclick="versForm(event)" aria-label="Chantier verrouillé à ${esc(v)} : inscrivez-vous pour débloquer"><div class="thumb">${ph?`<img src="${c.photo}" alt="" style="filter:blur(3px);transform:scale(1.06)">`:scene(i+1,0)}<span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(14,52,104,.3);font-size:34px" aria-hidden="true">🔒</span></div><div class="card-b"><div class="loc">${pin}<b>${esc(v)}</b></div></div></a>`}).join("");
   $("#verrou").hidden=false;
+}
+/* Image floutée des chantiers verrouillés : préparée ici quand l'administrateur est connecté.
+   Les visiteurs ne reçoivent que cette petite image, jamais l'adresse de la vraie photo. */
+let APERCUS_EN_COURS=false;
+async function majApercus(){
+  if(!IS_ADMIN||APERCUS_EN_COURS)return;APERCUS_EN_COURS=true;
+  try{
+    const {data,error}=await sb.from("chantier_apercus").select("chantier_id,source");if(error)return;
+    const fait={};(data||[]).forEach(x=>fait[x.chantier_id]=x.source);
+    const L=PUB().filter(c=>/^https:/.test(c.photos[0]||"")&&fait[c.id]!==c.photos[0]).slice(0,24);
+    for(const c of L){
+      const src=c.photos[0],im=await imgFrom(src);if(!im)continue;
+      const w=56,h=Math.max(1,Math.min(112,Math.round(w*im.height/im.width))),cv=document.createElement("canvas");cv.width=w;cv.height=h;
+      const x=cv.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(im,0,0,w,h);
+      const r=await sb.from("chantier_apercus").upsert({chantier_id:c.id,image:cv.toDataURL("image/jpeg",.7),source:src,maj_le:new Date().toISOString()});
+      if(r.error)break;
+    }
+  }catch(e){console.error(e)}finally{APERCUS_EN_COURS=false}
 }
 function versForm(e){if(e)e.preventDefault();const f=$("#acces");if(f)f.scrollIntoView({behavior:"smooth"})}
 function vAttente(){
