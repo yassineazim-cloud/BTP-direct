@@ -541,3 +541,21 @@ table.adm .btn{padding:6px 10px;font-size:13px}
 .notif-vide{padding:26px 18px;text-align:center;color:var(--muted);font-size:14px;line-height:1.5}
 .notif-f{display:block;text-align:center;padding:11px;font-weight:600;color:var(--accent);text-decoration:none;border-top:1px solid var(--line)}
 @media (max-width:560px){.notif-panel{right:12px;left:12px;width:auto}}
+
+/* Téléphone : deux chantiers par ligne */
+@media (max-width:600px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .grid>*{min-width:0}
+  .grid .thumb{aspect-ratio:4/3}
+  .grid .thumb .badge{top:6px;left:6px;font-size:10.5px;padding:2px 7px;gap:4px}
+  .grid .thumb .new{top:auto;right:auto;bottom:6px;left:6px;font-size:10px;padding:2px 7px}
+  .grid .card-b{padding:9px 10px 10px;gap:5px}
+  .grid .card-b .tag{font-size:11px;padding:2px 7px;max-width:100%}
+  .grid .card-b h3{font-size:14px;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+  .grid .card-b .loc{font-size:12px;align-items:flex-start}
+  .grid .card-b .loc svg{flex:none;margin-top:1px}
+  .grid .card-f{flex-direction:column;align-items:flex-start;gap:1px;padding-top:4px;font-size:11.5px}
+  .grid .card-soc{gap:4px;margin-top:6px;padding-top:8px}
+  .grid .card-soc button{min-height:38px;padding:6px 2px;font-size:13px}
+  .grid .card-soc button:last-child span{display:none}
+}

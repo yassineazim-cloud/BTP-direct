@@ -13,7 +13,7 @@ const SOURCES=["Panneau de chantier photographié","Photo du panneau envoyée pa
 const PALETTE=["#0e3468","#2f7d4f","#b5562b","#6b4fa0","#a3191f","#8a5a00","#3b6e8f","#4a4f55","#c27b00","#1d6f6a","#33507a","#9a3d64","#2a5f9e","#6d5a3c"];
 
 /* ---------- État ---------- */
-let sb=null, SESSION=null, IS_ADMIN=false, SITE_PUBLIC=false, PUBS_ON=false, READY=false;
+let sb=null, SESSION=null, IS_ADMIN=false, SITE_PUBLIC=false, PUBS_ON=false, ANNUAIRE_ON=false, FICHES_SQL=false, READY=false;
 let VILLES={}, CO={}, CH=[];
 let ADM={sig:[],dem:[],ins:[],mem:[]};
 const PROFILS=["Entreprise générale / BTP","Architecte","Bureau d'études","Bureau de contrôle","Promoteur / maître d'ouvrage","Fournisseur / fabricant","Sous-traitant / artisan","Loueur de matériel","Particulier","Étudiant","Autre"];
@@ -90,6 +90,14 @@ function mapChantier(r){
     ints:(r.chantier_intervenants||[]).sort((a,b)=>a.ordre-b.ordre).map(i=>[i.role,i.intervenant_id]).filter(i=>CO[i[1]]),
     photos:r.photos||[],vues:r.vues||0,publie:r.publie,rang:r.rang,created:r.created_at,updated:r.updated_at,seed:r.id,raw:r};
 }
+/* Fiche simple (gratuite) : nom, métier, ville, chantiers. Fiche complète (payante) : tout le reste.
+   Tant que le fichier 26 n'est pas passé dans Supabase, les profils vérifiés comptent comme complets. */
+const uneCo=x=>!!x.une_jusqu&&x.une_jusqu>=new Date().toISOString().slice(0,10);
+function mapCo(x){
+  const full="fiche_complete" in x?!!x.fiche_complete:!!x.verifie,f=v=>full?v||"":"";
+  return {n:x.nom,k:x.categorie,v:x.ville_id,col:x.couleur,full,tel:full&&!!x.contact_visible,ver:full&&!!x.verifie,since:f(x.depuis),eff:f(x.effectif),d:f(x.description),
+    logo:full||uneCo(x)?x.logo||"":"",site:f(x.site),li:f(x.linkedin),spec:f(x.specialites),real:f(x.realisations),masque:!!x.masque,raw:x};
+}
 async function loadAll(){
   const [rg,v,i,c]=await Promise.all([
     sb.from("reglages").select("site_public").eq("id",1).maybeSingle(),
@@ -100,9 +108,12 @@ async function loadAll(){
   const err=rg.error||v.error||i.error||c.error; if(err)throw err;
   SITE_PUBLIC=!!(rg.data&&rg.data.site_public);
   try{const {data,error}=await sb.from("reglages").select("pubs_visibles").eq("id",1).maybeSingle();PUBS_ON=!error&&!!(data&&data.pubs_visibles)}catch(e){PUBS_ON=false}
+  /* Annuaire caché tant que l'interrupteur de Modération > Réglages est éteint */
+  try{const {data,error}=await sb.from("reglages").select("annuaire_visible").eq("id",1).maybeSingle();ANNUAIRE_ON=!error&&!!(data&&data.annuaire_visible)}catch(e){ANNUAIRE_ON=false}
   const fp=document.getElementById("ftPub");if(fp)fp.style.display=PUBS_ON?"":"none";
   VILLES={};[...v.data].sort((a,b)=>a.nom.localeCompare(b.nom,"fr")).forEach(x=>VILLES[x.id]={n:x.nom,r:x.region,ll:[x.lat,x.lng],z:x.zoom,o:x.ordre});
-  CO={};i.data.forEach(x=>CO[x.id]={n:x.nom,k:x.categorie,v:x.ville_id,col:x.couleur,ver:x.verifie,since:x.depuis,eff:x.effectif,d:x.description,logo:x.logo||"",site:x.site||"",li:x.linkedin||"",spec:x.specialites||"",real:x.realisations||"",masque:!!x.masque,raw:x});
+  FICHES_SQL=i.data.some(x=>"fiche_complete" in x);
+  CO={};i.data.forEach(x=>CO[x.id]=mapCo(x));
   CH=c.data.map(mapChantier).sort(rangCmp);
   await Promise.all([loadCounts(),loadPubs()]);
 }
@@ -214,9 +225,10 @@ function updateNav(){
   $("#navAdmin").hidden=!IS_ADMIN;
   $("#navAdmin").innerHTML="Modération"+(n?` <span class="tag" style="background:var(--accent);color:#fff;padding:1px 7px">${n}</span>`:"");
   const acc=ACCESS();
-  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc});
+  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc||(a.dataset.r==="entreprises"&&!ANNUAIRE_ON)});
   const nd=$("#navDisc");if(nd)nd.hidden=!(acc&&DISC_MEMBRE());
   $$(".acc-only").forEach(x=>x.hidden=!acc);
+  const fa=$("#ftAnn");if(fa)fa.style.display=ANNUAIRE_ON?"":"none";
   let np=$("#navProfil");if(!np){np=document.createElement("a");np.id="navProfil";np.href="#/profil";np.dataset.r="profil";np.className="nav-sm";np.textContent="Mon profil";$("#navOut").before(np)}
   np.hidden=!(SESSION&&MEMBRE);
   $("#navOut").hidden=!SESSION;
@@ -227,7 +239,7 @@ function updateNav(){
   const bell=MEMBRE&&MEMBRE.statut==="valide"?`<a class="btn bell" href="#/pour-vous" onclick="toggleNotifs(event)" title="Notifications" aria-label="Notifications${nb?", "+nb+" non lues":""}">🔔${nb?`<span class="n">${nb>99?"99+":nb}</span>`:""}</a>`:"";
   const prof=MEMBRE?`<a class="btn hide-sm" href="#/profil" title="Modifier mon profil">👤 ${esc(String(MEMBRE.nom||"").trim().split(/\s+/)[0]||"Mon profil")}</a>`:"";
   if(CAN_SIGNAL())h=`${bell}${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/signaler">${plus}<span>Signaler un chantier</span></a>`;
-  else if(SESSION)h=`${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a>${MEMBRE&&MEMBRE.statut==="attente"?`<a class="btn primary" href="#/signaler">📷 <span>Débloquer mon accès</span></a>`:`<a class="btn primary" href="#/">${MEMBRE&&MEMBRE.statut==="refuse"?"Accès refusé":"Compte en attente"}</a>`}`;
+  else if(SESSION)h=`${prof}<a class="btn hide-sm" href="#/" onclick="logout();return false">Se déconnecter</a><a class="btn primary" href="#/">${MEMBRE&&MEMBRE.statut==="refuse"?"Accès refusé":"Compte en attente"}</a>`;
   else h=`<a class="btn hide-sm" href="#/connexion">Se connecter</a><a class="btn primary" href="#/inscription"><span>Inscrivez-vous pour y accéder</span><b class="sm-only">S'inscrire</b></a>`;
   $("#topAct").innerHTML=h+menu;
 }
@@ -306,7 +318,7 @@ const emptyBox=t=>`<div class="empty">${t}<br><a href="#/signaler" style="color:
 const draftNote=()=>"";
 
 /* Classement des contributeurs (accueil + page dédiée) */
-const RECOMP=`<div class="top-rec"><b>🎁 Ce que gagnent les meilleurs contributeurs</b><ul><li><b>Mis à l'honneur sur LinkedIn</b> : un post « Contributeur du mois » avec votre photo et votre société.</li><li><b>Un badge</b> Bronze, Argent ou Or, affiché à côté de votre nom dans le classement et sur les chantiers que vous avez partagés.</li><li><b>Votre société « à la une »</b> en haut de l'annuaire pendant un mois.</li><li><b>Lancer des discussions</b> dès le niveau 🥈 Argent : posez vos questions et ouvrez les sujets qui comptent pour la profession.</li></ul></div>`;
+const RECOMP=`<div class="top-rec"><b>🎁 Ce que gagnent les meilleurs contributeurs</b><ul><li><b>Mis à l'honneur sur LinkedIn</b> : un post « Contributeur du mois » avec votre photo et votre société.</li><li><b>Un badge</b> Bronze, Argent ou Or, affiché à côté de votre nom dans le classement et sur les chantiers que vous avez partagés.</li><li><b>Votre société « à la une »</b> sur la page d'accueil pendant un mois.</li></ul></div>`;
 async function loadAutFiche(cid){
   const el=$("#ficheAut");if(!el)return;
   try{const {data,error}=await sb.rpc("auteur_chantier",{cid});const a=!error&&data&&data[0];if(!a||!$("#ficheAut"))return;
@@ -344,14 +356,12 @@ async function loadClassement(){
 
 /* ---------- Discussions ---------- */
 const DISC_CATS=["Technique","Prix des matériaux","Appels d'offres","Réglementation","Emploi et partenariats","Autre"];
-let DISC_F="",DISC_SC=null,DISC_OK=false;
+let DISC_F="",DISC_OK=false;
 const DISC_MEMBRE=()=>IS_ADMIN||(MEMBRE&&MEMBRE.statut==="valide");
 const discTexte=t=>esc(t||"").replace(/\n/g,"<br>");
-async function discDroits(){try{const [a,b]=await Promise.all([sb.rpc("mon_score"),sb.rpc("peut_lancer_discussion")]);DISC_SC=a.error?null:a.data;DISC_OK=!b.error&&!!b.data}catch(e){DISC_SC=null;DISC_OK=IS_ADMIN}}
+async function discDroits(){try{const b=await sb.rpc("peut_lancer_discussion");DISC_OK=!b.error&&!!b.data}catch(e){DISC_OK=IS_ADMIN}}
 function discLock(){
-  if(DISC_OK)return `<button class="btn primary" onclick="openSujet()">✍️ Lancer un sujet</button>`;
-  const sc=DISC_SC||0,pct=Math.min(100,Math.round(sc));
-  return `<div class="disc-lock"><b>🔒 Lancer un sujet : débloqué au niveau 🥈 Argent (100 points)</b><div class="disc-bar"><span style="width:${pct}%"></span></div><small>Vous avez <b>${sc} point${sc>1?"s":""}</b>. Chaque chantier partagé et publié vous rapporte 15 à 20 points. En attendant, vous pouvez lire et répondre à tous les sujets.</small>${CAN_SIGNAL()?`<a class="btn" href="#/signaler" style="margin-top:10px">📷 Partager un chantier</a>`:""}</div>`;
+  return DISC_OK?`<button class="btn primary" onclick="openSujet()">✍️ Lancer un sujet</button>`:`<p class="muted" style="margin:0">Vous pouvez lire et répondre à tous les sujets.</p>`;
 }
 function vDiscussions(){
   return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Discussions</div>
@@ -374,7 +384,7 @@ function drawDisc(){
   $$(".disc-cats button").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.k||"")===DISC_F)));
   const L=DISC_L.filter(d=>!DISC_F||d.categorie===DISC_F);
   el.innerHTML=L.length?L.map(d=>`<a class="disc-item ${d.masque?"masq":""}" href="#/discussion/${d.id}"><div><span class="tag">${esc(d.categorie)}</span>${d.masque?' <span class="tag" style="background:var(--ao-soft);color:var(--ao)">Masqué</span>':""}<h3>${esc(d.titre)}</h3><small>Par <b>${esc(d.auteur||"Membre")}</b>${d.auteur_info?" · "+esc(d.auteur_info):""} · ${esc(ago(d.created_at))}</small></div><div class="disc-n"><b>${d.nb_reponses}</b><small>réponse${d.nb_reponses>1?"s":""}</small><small>${esc(ago(d.dernier_msg))}</small></div></a>`).join("")
-   :`<div class="empty">${DISC_F?"Aucun sujet dans ce thème pour le moment.":"Aucun sujet pour le moment. Les premiers sujets arrivent bientôt."}</div>`;
+   :`<div class="empty">${DISC_F?"Aucun sujet dans ce thème pour le moment.":"Aucun sujet pour le moment. Lancez le premier !"}</div>`;
 }
 function openSujet(){
   openModal(`<h2>Lancer un sujet</h2><p>Posez une question ou ouvrez un débat utile à la profession.</p><form onsubmit="saveSujet(event)"><div id="sjErr"></div>
@@ -386,7 +396,7 @@ function openSujet(){
 async function saveSujet(e){
   e.preventDefault();const b=$("#sjB");b.disabled=true;
   const {data,error}=await sb.from("discussions").insert({categorie:$("#sjK").value,titre:$("#sjT").value.trim(),texte:$("#sjX").value.trim()}).select("id").single();
-  if(error){$("#sjErr").innerHTML=`<div class="err">${/row-level|policy/i.test(error.message)?"Le lancement de sujets est réservé au niveau Argent (100 points).":"Le sujet n'a pas pu être publié. Vérifiez le titre (5 caractères minimum) et réessayez."}</div>`;b.disabled=false;return}
+  if(error){$("#sjErr").innerHTML=`<div class="err">${/row-level|policy/i.test(error.message)?"Le lancement de sujets est réservé aux membres inscrits.":"Le sujet n'a pas pu être publié. Vérifiez le titre (5 caractères minimum) et réessayez."}</div>`;b.disabled=false;return}
   closeModal();toast("Sujet publié");location.hash="#/discussion/"+data.id;
 }
 function vDiscussion(){return `<div class="wrap" id="discOne"><div class="loading"><div class="spin"></div>Chargement…</div></div>`}
@@ -453,6 +463,7 @@ function vHome(){
 
   ${PUBS_ON?`<section class="blk" style="padding-bottom:0"><div class="wrap">${pubBanner("haut")}</div></section>`:""}
 
+  ${uneBloc()}
   <section class="blk"><div class="wrap">
     <div class="sec-h"><div><h2>La carte des chantiers</h2><p>Cliquez sur un point pour ouvrir la fiche.</p></div><a class="more" href="#/chantiers">Voir la liste complète →</a></div>
     <div class="mapbox"><div class="map" id="map1"></div>${legend}</div>
@@ -579,7 +590,7 @@ function vDetail(id){
      <div class="panel" id="social" data-cid="${c.id}"><div class="social-bar"><button class="sbtn" disabled>♡ J'aime</button><button class="sbtn" disabled>💬 Commenter</button><button class="sbtn" onclick="openShare(${c.id})">↗ Partager</button></div></div>
      <div class="panel"><h2>Intervenants</h2>
       ${c.ints.length?`<table class="ints"><thead><tr><th>Rôle</th><th>Société</th><th class="c-contact">Contact</th></tr></thead><tbody>
-      ${c.ints.map(([r,id])=>`<tr><td class="role">${esc(r)}</td><td>${CO[id].masque&&!IS_ADMIN?`<b>${esc(CO[id].n)}</b>`:`<a href="#/entreprise/${esc(id)}">${esc(CO[id].n)}</a>`} ${CO[id].ver?`<span class="ver" title="Profil vérifié">${verI}</span>`:""}</td><td class="c-contact"><button class="lock" onclick="openContact(${c.id},'${esc(id)}')">${lockI}<span class="blur">+212 6 •• •• •• ••</span></button></td></tr>`).join("")}
+      ${c.ints.map(([r,id])=>`<tr><td class="role">${esc(r)}</td><td>${CO[id].masque&&!IS_ADMIN?`<b>${esc(CO[id].n)}</b>`:`<a href="#/entreprise/${esc(id)}">${esc(CO[id].n)}</a>`} ${CO[id].ver?`<span class="ver" title="Profil vérifié">${verI}</span>`:""}</td><td class="c-contact">${CO[id].tel&&SESSION&&!CO[id].masque?`<a href="#/entreprise/${esc(id)}" style="font-weight:600">Voir le contact</a>`:`<button class="lock" onclick="openContact(${c.id},'${esc(id)}')">${lockI}<span class="blur">+212 6 •• •• •• ••</span></button>`}</td></tr>`).join("")}
       </tbody></table>`:'<p class="muted" style="margin:0">Intervenants en cours d\'identification.</p>'}
       <p class="muted" style="font-size:13px;margin:12px 0 0">Vous êtes intervenant sur ce chantier et n'apparaissez pas ? <a href="#/" onclick="openCorrection(${c.id},true);return false" style="color:var(--accent);font-weight:600">Ajoutez votre société</a></p>
      </div>
@@ -623,19 +634,19 @@ function vCompany(id){
   const list=chOf(id);
   const roles=[...new Set(list.flatMap(c=>c.ints.filter(i=>i[1]===id).map(i=>i[0])))];
   const villes=[...new Set(list.map(c=>vNom(c.v)))];
-  return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › <a href="#/entreprises">Annuaire</a> › ${esc(co.n)}</div>
+  return `${draftNote()}<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › ${ANNUAIRE_ON?`<a href="#/entreprises">Annuaire</a>`:`<a href="#/chantiers">Tous les chantiers</a>`} › ${esc(co.n)}</div>
    <div class="co-h">${coLogo(id)}<div><h1>${esc(co.n)} ${co.ver?`<span class="ver">${verI}Profil vérifié</span>`:""}</h1>
     <div class="meta"><span>${esc(co.k)}</span>${co.v&&VILLES[co.v]?`<span>Siège : ${esc(vNom(co.v))}</span>`:""}${co.since?`<span>Depuis ${esc(co.since)}</span>`:""}${co.eff?`<span>${esc(co.eff)} salariés</span>`:""}</div>
     ${co.spec?`<p style="margin:8px 0 0">${esc(co.spec)}</p>`:""}
     ${lienOk(co.site)||lienOk(co.li)?`<div class="co-links">${lienOk(co.site)?`<a class="btn" href="${esc(co.site)}" target="_blank" rel="noopener nofollow">Site web ↗</a>`:""}${lienOk(co.li)?`<a class="btn" href="${esc(co.li)}" target="_blank" rel="noopener nofollow">LinkedIn ↗</a>`:""}</div>`:""}</div>
-    <div class="acts">${IS_ADMIN?`<button class="btn" onclick="editCo('${esc(id)}')">✎ Modifier</button>`:""}<button class="btn primary" onclick="openContact(null,'${esc(id)}')">Obtenir le contact</button></div></div>
+    <div class="acts">${IS_ADMIN?`<button class="btn" onclick="editCo('${esc(id)}')">✎ Modifier</button>`:""}<button class="btn primary" onclick="${co.tel&&SESSION?`document.getElementById('coCoord').scrollIntoView({behavior:'smooth',block:'center'})`:`openContact(null,'${esc(id)}')`}">${co.tel&&SESSION?"Voir les coordonnées":"Obtenir le contact"}</button></div></div>
    <div class="co-stats">
     <div class="fact"><span>Chantiers référencés</span><b>${list.length}</b></div>
     <div class="fact"><span>En cours</span><b>${list.filter(c=>c.st==="cours").length}</b></div>
     <div class="fact"><span>Terminés</span><b>${list.filter(c=>c.st==="fini").length}</b></div>
     <div class="fact"><span>Villes</span><b>${villes.length}</b></div>
    </div>
-   ${co.ver?"":`<div class="claim"><div><b>C'est votre entreprise ?</b><p>Revendiquez ce profil gratuitement : ajoutez votre logo, vos références et vos contacts, et soyez visible auprès des maîtres d'ouvrage.</p></div><button class="btn brand" onclick="openClaim('${esc(id)}')">Revendiquer ce profil</button></div>`}
+   ${co.full?"":`<div class="claim"><div><b>C'est votre entreprise ?</b><p>Votre entreprise est déjà vue sur BTP Direct. Complétez votre fiche pour qu'on puisse vous contacter : logo, présentation, références, liens, badge vérifié et coordonnées visibles par tous les membres. La fiche complète est incluse dans l'offre Partenaire du mois.</p></div><button class="btn brand" onclick="openClaim('${esc(id)}')">Compléter ma fiche</button></div>`}
    <div class="detail" style="margin-top:0">
     <div>
      <div class="sec-h"><div><h2>Ses chantiers</h2>${roles.length?`<p>Rôles : ${esc(roles.join(", "))}</p>`:""}</div></div>
@@ -646,15 +657,20 @@ function vCompany(id){
      ${co.d?`<div class="panel"><h2>À propos</h2><p style="margin:0;font-size:14px;white-space:pre-line">${esc(co.d)}</p></div>`:""}
      ${co.real?`<div class="panel"><h2>Références</h2><p style="margin:0;font-size:14px;white-space:pre-line">${esc(co.real)}</p></div>`:""}
      <div class="panel"><h2>Implantation</h2><div class="mapbox"><div class="map sm" id="map1" style="height:220px"></div></div></div>
-     <div class="panel contact-box"><h2>Coordonnées</h2>
+     ${co.tel&&SESSION?`<div class="panel" id="coCoord"><h2>Coordonnées</h2><div class="loading"><div class="spin"></div></div></div>`:`<div class="panel contact-box"><h2>Coordonnées</h2>
       <div class="lockrow"><span>Téléphone</span><span class="lock">${lockI}<span class="blur">+212 5 •• •• •• ••</span></span></div>
       <div class="lockrow"><span>E-mail</span><span class="lock">${lockI}<span class="blur">contact@••••••.ma</span></span></div>
       <div class="lockrow"><span>Dirigeant</span><span class="lock">${lockI}<span class="blur">M. •••••• ••••••</span></span></div>
-      <button class="btn primary" onclick="openContact(null,'${esc(id)}')">Débloquer les coordonnées</button></div>
+      <button class="btn primary" onclick="openContact(null,'${esc(id)}')">Débloquer les coordonnées</button></div>`}
     </aside>
    </div></div>`;
 }
 
+/* Récompense du contributeur du mois : sa société en avant sur l'accueil */
+function uneBloc(){
+  const l=Object.keys(CO).filter(id=>!CO[id].masque&&uneCo(CO[id].raw));
+  return l.length?`<section class="blk" style="padding-bottom:0"><div class="wrap"><div class="co-une" style="margin:0"><h2 style="font-size:19px;margin:6px 0 12px">⭐ À la une</h2><div class="co-list">${l.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${esc(CO[id].k||"")}${CO[id].v&&VILLES[CO[id].v]?" · "+esc(vNom(CO[id].v)):""} · Contributeur du mois</small></div></a>`).join("")}</div></div></div></section>`:"";
+}
 function vCompanies(){
   const n=id=>chOf(id).length;
   const ids=Object.keys(CO).filter(id=>!CO[id].masque&&(IS_ADMIN||n(id)));
@@ -672,11 +688,11 @@ function vCompanies(){
 
 /* ---------- Signaler un chantier ---------- */
 let SIG_POS=null;
-function vSignal(panneau){
-  SIG_POS=null;SIG_PANNEAU=!!panneau;SIG_PH=[];SIG_LECT++;
+function vSignal(){
+  SIG_POS=null;SIG_PH=[];SIG_LECT++;
   const wa=waLink("Bonjour BTP Direct, je vous signale un chantier. Voici la photo du panneau et la localisation :");
   return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Signaler un chantier</div>
-   <div class="page-h"><div><h1>${panneau?"Débloquez votre accès":"Signaler un chantier"}</h1><p>${panneau?"Partagez la photo (ou le PDF) d'un panneau de chantier, avec sa ville. Dès que l'équipe l'a vérifiée, tout BTP Direct s'ouvre pour vous (sous 48 h maximum).":"Chaque signalement est vérifié par l'équipe avant publication, en général sous 48 h."}</p></div></div>
+   <div class="page-h"><div><h1>Signaler un chantier</h1><p>Chaque signalement est vérifié par l'équipe avant publication, en général sous 48 h.</p></div></div>
    <div class="form-wrap">
     <form class="form" id="sigForm" onsubmit="submitSignal(event)">
      <div id="sigErr"></div>
@@ -755,10 +771,8 @@ async function uploadPhoto(file,folder){
   if(error)throw error;
   return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
 }
-let SIG_PANNEAU=false;
 async function submitSignal(e){
   e.preventDefault();
-  if(SIG_PANNEAU&&!SIG_PH.length){$("#sigErr").innerHTML='<div class="err">Ajoutez la photo (ou le PDF) du panneau de chantier : c\'est elle qui débloque votre accès.</div>';window.scrollTo({top:0,behavior:"smooth"});return}
   const btn=$("#sBtn");btn.disabled=true;btn.textContent="Envoi en cours…";$("#sigErr").innerHTML="";
   try{
     const rang=x=>x.principale?2:(!SIG_PH.some(y=>y.principale)&&x.panneau?1:0);
@@ -773,9 +787,6 @@ async function submitSignal(e){
       note:$("#sNote").value.trim()||null,contributeur_nom:$("#sName").value.trim()||null,contributeur_contact:$("#sTel").value.trim()||null,
       citer:$("#sCite").checked,photos});
     if(error)throw error;
-    if(SIG_PANNEAU){try{localStorage.setItem("btp_panneau_"+SESSION.user.id,"1")}catch(x){}
-      $("#sigForm").outerHTML=`<div class="form success"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="border:0;padding:0;margin:0;font-size:24px">Merci, votre panneau est reçu !</h2><p>L'équipe BTP Direct le vérifie et débloque votre accès sous 48 h maximum. Reconnectez-vous pour vérifier.</p><a class="btn primary" href="#/">Retour à l'accueil</a></div>`;
-      window.scrollTo({top:0,behavior:"smooth"});return}
     $("#sigForm").outerHTML=`<div class="form success"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="border:0;padding:0;margin:0;font-size:24px">Merci, c'est reçu !</h2><p>« ${esc(nom)} » à ${esc(vNom(v))} est en attente de vérification par l'équipe. La fiche sera publiée dès qu'elle sera validée.</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn" href="#/">Retour à l'accueil</a><a class="btn primary" href="#/signaler" onclick="setTimeout(route,0)">Signaler un autre chantier</a></div></div>`;
     window.scrollTo({top:0,behavior:"smooth"});
   }catch(err){
@@ -1250,7 +1261,7 @@ function openPlans(){
 function openAlerte(cid){const c=CH.find(x=>x.id===cid);openModal(`<h2>Suivre ce chantier</h2><p>« ${esc(c.nom)} » : on vous prévient à chaque mise à jour.</p>`+demandeForm({type:"alerte",chantier_id:cid,fields:["nom","telephone","email"],btn:"Activer l'alerte",ok:"C'est noté, vous serez prévenu des mises à jour de ce chantier."}))}
 function openPub(){openModal(`<h2>Annoncer sur BTP Direct</h2><p>Mettez votre marque devant les décideurs des chantiers : site, newsletter et LinkedIn (36 k abonnés).</p>`+demandeForm({type:"pub",btn:"Être recontacté",msgLabel:"Votre projet (facultatif)",msgPh:"Produit, villes visées, budget…",ok:"Merci ! On vous recontacte avec nos offres partenaires."}))}
 function openCorrection(cid,ajout){const c=CH.find(x=>x.id===cid);openModal(`<h2>${ajout?"Ajouter votre société":"Proposer une correction"}</h2><p>Chantier : « ${esc(c.nom)} ».</p>`+demandeForm({type:"correction",chantier_id:cid,fields:["nom","societe","telephone","email","message"],msgRequired:true,msgLabel:ajout?"Votre rôle sur ce chantier":"Qu'est-ce qui est inexact ?",btn:"Envoyer",ok:"Merci, votre message a été transmis à l'équipe."}))}
-function openClaim(coid){openModal(`<h2>Revendiquer ce profil</h2><p>${esc(CO[coid].n)} : l'équipe vérifie que vous représentez bien la société puis vous donne la main sur le profil.</p>`+demandeForm({type:"revendication",intervenant_id:coid,btn:"Envoyer la demande",msgLabel:"Votre fonction dans la société",ok:"Merci ! On vous recontacte pour vérifier et activer votre profil."}))}
+function openClaim(coid){openModal(`<h2>Compléter ma fiche</h2><p>${esc(CO[coid].n)} : logo, présentation, références, liens, badge vérifié et coordonnées visibles par tous les membres. Cette fiche complète est payante, incluse dans l'offre Partenaire du mois. Laissez vos coordonnées, on vous envoie le tarif et on vérifie que vous représentez bien la société.</p>`+demandeForm({type:"revendication",intervenant_id:coid,offre:"Fiche complète",btn:"Être recontacté",msgLabel:"Votre fonction dans la société",ok:"Merci ! On vous recontacte pour vous présenter l'offre et activer votre fiche complète."}))}
 async function share(cid){
   const c=CH.find(x=>x.id===cid);const url=shareUrl(cid);
   try{if(navigator.share){await navigator.share({title:c.nom,url});return}await navigator.clipboard.writeText(url);toast("Lien copié, prêt à partager sur LinkedIn")}
@@ -1477,12 +1488,21 @@ function filtreCo(){
   $$(".co-grp").forEach(g=>{g.hidden=!g.querySelector(".co-item:not([hidden])")});
   $("#cfN").textContent=n+" entreprise"+(n>1?"s":"");
 }
+const coOuvert=id=>!!(CO[id]&&CO[id].tel);
+/* Coordonnées d'une fiche complète, données par la base aux membres connectés seulement */
+async function loadCoPub(id){
+  if(!$("#coCoord"))return;
+  let d=null;try{const {data,error}=await sb.rpc("fiche_contact",{eid:id});if(!error)d=data&&data[0]}catch(e){}
+  const el=$("#coCoord");if(!el||location.hash!=="#/entreprise/"+id)return;
+  const t=d&&d.r_telephone,m=d&&d.r_email;
+  el.innerHTML=`<h2>Coordonnées</h2>${d&&(d.r_dirigeant||t||m)?`${d.r_dirigeant?`<div class="lockrow"><span>Contact</span><b>${esc(d.r_dirigeant)}</b></div>`:""}${t?`<div class="lockrow"><span>Téléphone</span><a href="tel:${esc(t.replace(/[^\d+]/g,""))}">${esc(t)}</a></div>`:""}${m?`<div class="lockrow"><span>E-mail</span><a href="mailto:${esc(m)}" style="overflow-wrap:anywhere">${esc(m)}</a></div>`:""}`:`<p class="muted" style="font-size:14px;margin:0 0 12px">Coordonnées bientôt disponibles.</p><button class="btn primary" onclick="openContact(null,'${esc(id)}')">Obtenir le contact</button>`}`;
+}
 async function loadCoPriv(id){
   const el=$("#coPriv");if(!el||!IS_ADMIN)return;
   const {data,error}=await sb.from("intervenant_contacts").select("*").eq("intervenant_id",id).maybeSingle();
   if(error)return;
   const d=data||{},tel=(d.telephone||"").replace(/[^\d]/g,"").replace(/^0/,"212");
-  el.innerHTML=`<div class="panel"><h2>Coordonnées <small class="muted" style="font-weight:400">(visibles par vous seul)</small></h2>
+  el.innerHTML=`<div class="panel"><h2>Coordonnées <small class="muted" style="font-weight:400">(${coOuvert(id)?"visibles par les membres":"visibles par vous seul"})</small></h2>
    ${d.dirigeant||d.telephone||d.email?`${d.dirigeant?`<div class="lockrow"><span>Dirigeant</span><b>${esc(d.dirigeant)}</b></div>`:""}${d.telephone?`<div class="lockrow"><span>Téléphone</span><a href="https://wa.me/${tel}" target="_blank" rel="noopener">${esc(d.telephone)}</a></div>`:""}${d.email?`<div class="lockrow"><span>E-mail</span><a href="mailto:${esc(d.email)}">${esc(d.email)}</a></div>`:""}${d.note?`<p class="muted" style="font-size:13px;white-space:pre-line">${esc(d.note)}</p>`:""}`:'<p class="muted" style="font-size:13px;margin:0">Aucune coordonnée. Ajoutez-les avec « Modifier ».</p>'}</div>`;
 }
 function vNotFound(){return `<div class="wrap"><div class="empty" style="margin:40px 0">Page introuvable. <a href="#/" style="color:var(--accent)">Retour à l'accueil</a></div></div>`}
@@ -1490,14 +1510,18 @@ function vBientot(){
   const li=CFG.LINKEDIN_PAGE||CFG.LINKEDIN_PROFIL;
   return `<section class="hero"><div class="wrap" style="grid-template-columns:1fr;text-align:center;padding-top:80px;padding-bottom:90px">
    <div style="max-width:700px;margin:0 auto"><h1>Tous les chantiers du Maroc, <em>au même endroit.</em></h1>
-   <p class="lead" style="margin-left:auto;margin-right:auto">Qui construit quoi, où et avec qui. L'accès est réservé aux membres : chaque inscription est vérifiée par l'équipe BTP Direct.</p>
-   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn primary lg" href="#/inscription">Inscrivez-vous pour y accéder</a><a class="btn lg" style="background:#fff;color:#0e3468;border-color:#fff" href="#/connexion">J'ai déjà un compte</a>${li?`<a class="btn lg" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)" href="${esc(li)}" target="_blank" rel="noopener">Suivre sur LinkedIn</a>`:""}</div>
+   <p class="lead" style="margin-left:auto;margin-right:auto">Qui construit quoi, où et avec qui. Remplissez le formulaire d'inscription et tous les chantiers se débloquent pour vous.</p>
+   <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn primary lg" href="#/inscription">🔓 Débloquer tous les chantiers</a><a class="btn lg" style="background:#fff;color:#0e3468;border-color:#fff" href="#/connexion">J'ai déjà un compte</a>${li?`<a class="btn lg" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)" href="${esc(li)}" target="_blank" rel="noopener">Suivre sur LinkedIn</a>`:""}</div>
    <p style="margin:22px 0 0;color:#cfdaee;font-size:14px">Plus qu'une plateforme : une communauté du BTP, de la construction et de l'architecture.</p></div>
   </div></section>
+  <section class="blk" id="verrou" hidden><div class="wrap">
+   <div class="sec-h"><div><h2>🔒 <span id="vrN">Les derniers chantiers</span></h2><p>Les fiches complètes, les intervenants et la carte s'ouvrent dès votre inscription.</p></div></div>
+   <div class="grid" id="vrGrid"></div>
+   <p style="text-align:center;margin:26px 0 0"><a class="btn primary lg" href="#/inscription" onclick="versForm(event)">🔓 Remplir le formulaire et tout débloquer</a></p></div></section>
   <section class="blk" id="acces"><div class="wrap"><div class="form-wrap">
    <form class="form" id="insForm" onsubmit="doSignup(event)">
     <h2 style="font-size:24px">Rejoindre la communauté</h2>
-    <p class="muted" style="margin:0 0 18px">Architectes, ingénieurs, entreprises, promoteurs, fournisseurs : remplissez ce formulaire. Notre équipe valide votre adhésion sous 48 h maximum. Les champs marqués <span class="req">*</span> sont obligatoires.</p>
+    <p class="muted" style="margin:0 0 18px">Architectes, ingénieurs, entreprises, promoteurs, fournisseurs : remplissez ce formulaire. Tous les chantiers se débloquent dès que votre e-mail est confirmé. Les champs marqués <span class="req">*</span> sont obligatoires.</p>
     <div id="insErr"></div>
     <div class="row">
      <div class="field"><label for="iPre">Prénom <span class="req">*</span></label><input id="iPre" required minlength="2" maxlength="100" autocomplete="given-name"></div>
@@ -1507,7 +1531,7 @@ function vBientot(){
      <div class="field"><label for="iMail">E-mail <span class="req">*</span></label><input id="iMail" type="email" required maxlength="200" autocomplete="email"></div>
      <div class="field"><label for="iProf">Vous êtes <span class="req">*</span></label><select id="iProf" required><option value="">Choisir…</option>${PROFILS.map(x=>`<option>${esc(x)}</option>`).join("")}</select></div>
      <div class="field"><label for="iVille">Votre ville</label><select id="iVille"><option value="">Choisir…</option>${Object.entries(VILLES).map(([k,c])=>`<option value="${k}">${esc(c.n)}</option>`).join("")}<option value="autre">Autre ville</option></select></div>
-     <div class="field" style="grid-column:1/-1"><label for="iLi">Lien de votre profil LinkedIn <span class="req">*</span> <span class="hint">(pour vérifier votre profil)</span></label><input id="iLi" type="text" inputmode="url" autocapitalize="off" required maxlength="300" placeholder="https://www.linkedin.com/in/votre-nom"></div>
+     <div class="field" style="grid-column:1/-1"><label for="iLi">Lien de votre profil LinkedIn <span class="req">*</span> <span class="hint">(visible par l'équipe BTP Direct)</span></label><input id="iLi" type="text" inputmode="url" autocapitalize="off" required maxlength="300" placeholder="https://www.linkedin.com/in/votre-nom"></div>
      <div class="field"><label for="iPwd">Mot de passe <span class="req">*</span> <span class="hint">(8 caractères minimum)</span></label><input id="iPwd" type="password" required minlength="8" autocomplete="new-password"></div>
      <div class="field"><label for="iPwd2">Confirmez le mot de passe <span class="req">*</span></label><input id="iPwd2" type="password" required minlength="8" autocomplete="new-password"></div>
     </div>
@@ -1535,46 +1559,29 @@ async function doSignup(e){
     const m=/registered|already/i.test(error.message)?"Un compte existe déjà avec cet e-mail. <a href=\"#/connexion\">Connectez-vous</a>.":/password/i.test(error.message)?"Mot de passe trop simple : choisissez-en un plus long.":"L'inscription n'a pas abouti ("+esc(error.message)+"). Réessayez dans un instant.";
     $("#insErr").innerHTML=`<div class="err">${m}</div>`;$("#insErr").scrollIntoView({block:"center"});btn.disabled=false;btn.textContent="Rejoindre la communauté";return}
   if(data.session){SESSION=data.session;await checkAdmin();await refresh();location.hash="#/";route();return}
-  $("#insForm").outerHTML=`<div class="form success"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="border:0;padding:0;margin:0;font-size:24px">Merci de rejoindre la communauté !</h2><p style="margin:12px 0 8px">📩 <b>Dernière étape : activez votre compte.</b> Nous venons de vous envoyer un e-mail de BTP Direct. Ouvrez-le et cliquez sur le lien de confirmation. Pensez à vérifier vos spams.</p><p style="margin:0">Ensuite, notre équipe valide votre adhésion sous 48 h maximum. Votre accès s'ouvre dès que votre compte est validé.</p></div>`;
+  $("#insForm").outerHTML=`<div class="form success"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="border:0;padding:0;margin:0;font-size:24px">Merci de rejoindre la communauté !</h2><p style="margin:12px 0 8px">📩 <b>Dernière étape : activez votre compte.</b> Nous venons de vous envoyer un e-mail de BTP Direct. Ouvrez-le et cliquez sur le lien de confirmation. Pensez à vérifier vos spams.</p><p style="margin:0">🔓 Dès que vous cliquez sur ce lien, <b>tous les chantiers se débloquent</b>.</p></div>`;
 }
-/* Compte en attente : aperçu limité + panneau à partager */
-function vApercu(){
-  const pre=String(MEMBRE&&MEMBRE.nom||"").split(" ")[0];
-  let sent=false;try{sent=localStorage.getItem("btp_panneau_"+SESSION.user.id)==="1"}catch(x){}
-  return `<div class="wrap">
-   <div class="form success" id="apBox" style="max-width:none;margin:28px 0 24px;text-align:left">${apBox(pre,sent)}</div>
-   <div class="sec-h"><div><h2>Aperçu des derniers chantiers</h2><p>Les fiches complètes, les intervenants et la carte s'ouvrent dès que votre accès est débloqué.</p></div></div>
-   <div class="grid" id="apGrid"><div class="loading"><div class="spin"></div>Chargement…</div></div></div>`;
+/* Visiteur non inscrit : les derniers chantiers, verrouillés */
+async function loadVerrou(){
+  let l=[];try{const {data,error}=await sb.rpc("apercu_public");if(!error)l=data||[]}catch(e){}
+  const g=$("#vrGrid");if(!g||!l.length)return;
+  const n=Number(l[0].total)||l.length;
+  $("#vrN").textContent=n>1?`${n} chantiers à débloquer`:"1 chantier à débloquer";
+  g.innerHTML=l.map(c=>`<a class="card" href="#/inscription" onclick="versForm(event)" aria-label="${esc(c.nom)} : inscrivez-vous pour débloquer"><div class="thumb">${imgOr(/^https:\/\//.test(c.photo||"")?c.photo:"",c.id,0,c.nom)}${badge(c.statut)}<span style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(14,52,104,.45);font-size:34px" aria-hidden="true">🔒</span></div><div class="card-b"><span class="tag" style="align-self:flex-start">${esc(c.type||"")}</span><h3>${esc(c.nom)}</h3><div class="loc">${pin}${esc(vNom(c.ville_id)||c.ville_id||"")}</div><div class="card-f"><span>🔒 Inscrivez-vous pour voir la fiche et les intervenants</span></div></div></a>`).join("");
+  $("#verrou").hidden=false;
 }
-function apBox(pre,sent){
-  return sent?`<h2 style="border:0;padding:0;margin:0 0 6px;font-size:24px">Merci ${esc(pre)}, votre panneau est reçu !</h2><p style="margin:0 0 14px">L'équipe BTP Direct le vérifie et débloque votre accès sous 48 h maximum.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn primary" onclick="recheck(this)">Vérifier mon accès</button><a class="btn" href="#/signaler">Partager un autre panneau</a></div>`
-   :`<h2 style="border:0;padding:0;margin:0 0 8px;font-size:26px">Bienvenue ${esc(pre)} ! Encore une étape pour tout débloquer</h2>
-   <p style="margin:0 0 14px;font-size:16px;max-width:none">BTP Direct repose sur un principe simple : <b>la contribution de chacun fait la valeur de tous</b>. Chaque membre apporte au moins un chantier. Plus le réseau est alimenté, plus chacun y trouve de projets, de clients et de partenaires.</p>
-   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:0 0 18px">
-    <div style="background:var(--bg);border-radius:12px;padding:14px 16px"><b style="display:block;margin-bottom:6px">Comment faire (2 minutes)</b><ol style="margin:0;padding-left:20px;font-size:14.5px"><li>Prenez en photo un panneau de chantier près de chez vous, ou envoyez une photo ou un PDF que vous avez déjà.</li><li>Indiquez la ville.</li><li>L'équipe vérifie et ouvre votre accès complet sous 48 h.</li></ol></div>
-    <div style="background:var(--bg);border-radius:12px;padding:14px 16px"><b style="display:block;margin-bottom:6px">Ce que vous débloquez</b><ul style="margin:0;padding-left:20px;font-size:14.5px"><li>Tous les chantiers du Maroc et leurs intervenants</li><li>L'annuaire des entreprises</li><li>Les alertes des chantiers de votre ville</li><li>La mise en relation et votre visuel LinkedIn de membre</li></ul></div>
-   </div>
-   <a class="btn primary lg" href="#/signaler">📷 Je partage mon premier chantier</a>
-   <p class="muted" style="margin:10px 0 0;font-size:13.5px;max-width:none">Votre contribution vous ouvre l'accès complet au réseau des professionnels du BTP au Maroc.</p>`;
-}
-async function loadApercu(){
-  const g=$("#apGrid");if(!g)return;
-  let l=[];try{const {data,error}=await sb.rpc("apercu_nouveau");if(!error)l=data||[]}catch(e){}
-  try{const {data}=await sb.rpc("mon_panneau");if(data>0){try{localStorage.setItem("btp_panneau_"+SESSION.user.id,"1")}catch(x){}const b=$("#apBox");if(b)b.innerHTML=apBox(String(MEMBRE.nom||"").split(" ")[0],true)}}catch(e){}
-  if(!$("#apGrid"))return;
-  $("#apGrid").innerHTML=l.length?l.map(c=>`<a class="card" href="#/signaler" onclick="toast('Partagez un panneau de chantier pour ouvrir les fiches complètes')"><div class="thumb">${imgOr(/^https:\/\//.test(c.photo||"")?c.photo:"",c.id,0,c.nom)}${badge(c.statut)}</div><div class="card-b"><span class="tag" style="align-self:flex-start">${esc(c.type||"")}</span><h3>${esc(c.nom)}</h3><div class="loc">${pin}${esc(vNom(c.ville_id)||c.ville_id||"")}</div><div class="card-f"><span>🔒 Intervenants et contacts réservés aux membres</span></div></div></a>`).join(""):emptyBox("Les premiers chantiers arrivent très bientôt.");
-}
+function versForm(e){if(e)e.preventDefault();const f=$("#acces");if(f)f.scrollIntoView({behavior:"smooth"})}
 function vAttente(){
   const ref=MEMBRE&&MEMBRE.statut==="refuse";
   const wa=waLink("Bonjour BTP Direct, je viens de m'inscrire sur la plateforme ("+(SESSION.user.email||"")+").");
   return `<div class="wrap"><div class="form success" style="max-width:620px;margin:48px auto">
    <div class="ic" style="${ref?"background:var(--ao-soft);color:var(--ao)":""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">${ref?'<path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'}</svg></div>
-   <h2 style="border:0;padding:0;margin:0;font-size:26px">${ref?"Accès non validé":"Votre inscription est reçue"}</h2>
-   <p>${ref?"Votre demande d'accès n'a pas été validée. Contactez-nous si vous pensez qu'il s'agit d'une erreur.":`Merci ${esc(MEMBRE&&MEMBRE.nom||"")} de rejoindre la communauté BTP Direct ! Votre inscription est reçue et elle sera validée sous 48 h maximum. Reconnectez-vous pour vérifier : votre accès s'ouvre automatiquement dès que votre compte est validé.`}</p>
+   <h2 style="border:0;padding:0;margin:0;font-size:26px">${ref?"Accès non ouvert":"Votre inscription est reçue"}</h2>
+   <p>${ref?"Votre accès à la plateforme n'est pas ouvert. Contactez-nous si vous pensez qu'il s'agit d'une erreur.":`Merci ${esc(MEMBRE&&MEMBRE.nom||"")} de rejoindre la communauté BTP Direct ! Votre accès n'est pas encore ouvert. Cliquez sur « Vérifier à nouveau », ou écrivez-nous si le problème continue.`}</p>
    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" onclick="recheck(this)">Vérifier à nouveau</button>${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener">${waI}Nous écrire</a>`:""}<button class="btn" onclick="logout()">Se déconnecter</button></div>
   </div></div>`;
 }
-async function recheck(btn){btn.disabled=true;await checkAdmin();await refresh();route();if(!ACCESS())toast("Votre compte est toujours en attente de validation")}
+async function recheck(btn){btn.disabled=true;await checkAdmin();await refresh();route();if(!ACCESS())toast("Votre accès n'est pas encore ouvert")}
 async function shareSite(){const url=location.href.split("#")[0];try{if(navigator.share){await navigator.share({title:"BTP Direct · Chantiers du Maroc",url});return}await navigator.clipboard.writeText(url);toast("Lien copié")}catch(e){}}
 function vSetup(msg){
   return `<div class="wrap"><div class="panel" style="max-width:640px;margin:40px auto"><h2>Configuration à terminer</h2><p class="muted" style="margin:0">${msg}</p></div></div>`;
@@ -1631,7 +1638,7 @@ function vAdmSig(){
      const tel=ct.replace(/[^\d+]/g,"");const isMail=/@/.test(ct);
      const wa=!isMail&&tel.length>=9?`https://wa.me/${tel.replace(/^\+/,"").replace(/^0/,"212")}?text=${encodeURIComponent("Bonjour, merci pour votre signalement « "+s.nom+" » sur BTP Direct. Pourriez-vous nous préciser")}`:"";
      return `<div class="q-item ${s.etat!=="nouveau"?"ok":""}"><div class="thumb">${imgOr(s.photos[0],s.id+90,1)}</div>
-     <div><h3>${esc(s.nom)} ${etat[s.etat]||""}${(()=>{const m=(ADM.mem||[]).find(x=>s.user_id&&x.user_id===s.user_id);return m&&m.statut==="attente"?` <span class="badge b-ao">Panneau d'adhésion de ${esc(m.nom||"")}</span> <button class="btn primary" style="padding:4px 10px;font-size:13px" onclick="memStatut('${esc(m.user_id)}','valide')">Valider ce membre</button>`:""})()}</h3><p>${esc(s.type||"")} · ${esc(vNom(s.ville_id))}${s.quartier?" · "+esc(s.quartier):""} · ${esc(ago(s.created_at))}</p>
+     <div><h3>${esc(s.nom)} ${etat[s.etat]||""}</h3><p>${esc(s.type||"")} · ${esc(vNom(s.ville_id))}${s.quartier?" · "+esc(s.quartier):""} · ${esc(ago(s.created_at))}</p>
       ${s.note?`<p>${esc(s.note)}</p>`:""}
       <div class="kv">${ints.map(([r,n])=>`<b>${esc(r)} :</b> ${esc(n)}`).join(" · ")}</div>
       <div class="kv"><b>Par :</b> ${esc(s.contributeur_nom||"Anonyme")}${ct?" · "+esc(ct):""}${s.citer?"":" · ne pas citer"}${s.source_url&&/^https?:/i.test(s.source_url)?` · <a href="${esc(s.source_url)}" target="_blank" rel="noopener nofollow" style="color:var(--accent)">Source ↗</a>`:""}${s.lat?` · <a href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=17/${s.lat}/${s.lng}" target="_blank" rel="noopener" style="color:var(--accent)">GPS ↗</a>`:""}</div>
@@ -1857,7 +1864,7 @@ function vAdmCo(){
   return `<div class="wrap">${admTabs("entreprises")}
    <div class="toolbar"><span class="muted">${ids.length} entreprise(s). Elles sont créées automatiquement quand vous les citez sur un chantier.</span><button class="btn" onclick="editCo(null)">+ Nouvelle entreprise</button></div>
    ${ids.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th>Société</th><th class="hide-sm">Catégorie</th><th class="hide-sm">Chantiers</th><th></th></tr></thead><tbody>
-   ${ids.map(id=>`<tr><td><a href="#/entreprise/${esc(id)}" style="font-weight:600;text-decoration:none">${esc(CO[id].n)}</a> ${CO[id].ver?`<span class="ver">${verI}</span>`:""}${CO[id].masque?' <span class="tag">retirée de l\'annuaire</span>':""}${coParts(CO[id].n).length>1?' <span class="tag" style="background:var(--ao-soft);color:var(--ao)">plusieurs noms ?</span>':""}</td><td class="hide-sm">${esc(CO[id].k)}</td><td class="hide-sm">${CH.filter(c=>c.ints.some(i=>i[1]===id)).length}</td><td><div class="acts"><button class="btn" onclick="editCo('${esc(id)}')">Modifier</button><button class="btn" onclick="openSplit('${esc(id)}')" title="Couper en plusieurs entreprises">Séparer</button><button class="btn" onclick="masquerCo('${esc(id)}',${!CO[id].masque})">${CO[id].masque?"Réafficher dans l'annuaire":"Retirer de l'annuaire"}</button>${CH.some(c=>c.ints.some(i=>i[1]===id))?"":`<button class="btn" onclick="delCo('${esc(id)}',this)">Supprimer</button>`}</div></td></tr>`).join("")}
+   ${ids.map(id=>`<tr><td><a href="#/entreprise/${esc(id)}" style="font-weight:600;text-decoration:none">${esc(CO[id].n)}</a> ${CO[id].ver?`<span class="ver">${verI}</span>`:""}${CO[id].full?' <span class="tag" style="background:#fff8e1;color:#7a5b00">⭐ fiche complète</span>':""}${CO[id].masque?' <span class="tag">retirée de l\'annuaire</span>':""}${coParts(CO[id].n).length>1?' <span class="tag" style="background:var(--ao-soft);color:var(--ao)">plusieurs noms ?</span>':""}</td><td class="hide-sm">${esc(CO[id].k)}</td><td class="hide-sm">${CH.filter(c=>c.ints.some(i=>i[1]===id)).length}</td><td><div class="acts"><button class="btn" onclick="editCo('${esc(id)}')">Modifier</button><button class="btn" onclick="openSplit('${esc(id)}')" title="Couper en plusieurs entreprises">Séparer</button><button class="btn" onclick="masquerCo('${esc(id)}',${!CO[id].masque})">${CO[id].masque?"Réafficher dans l'annuaire":"Retirer de l'annuaire"}</button>${CH.some(c=>c.ints.some(i=>i[1]===id))?"":`<button class="btn" onclick="delCo('${esc(id)}',this)">Supprimer</button>`}</div></td></tr>`).join("")}
    </tbody></table></div>`:'<div class="empty">Aucune entreprise pour le moment.</div>'}</div>`;
 }
 async function editCo(id){
@@ -1877,14 +1884,17 @@ async function editCo(id){
    <div class="row"><div class="field"><label for="cW">Site web</label><input id="cW" type="text" inputmode="url" maxlength="300" value="${esc(r.site||"")}" placeholder="https://"></div>
    <div class="field"><label for="cL">Page LinkedIn</label><input id="cL" type="text" inputmode="url" maxlength="300" value="${esc(r.linkedin||"")}" placeholder="https://www.linkedin.com/company/…"></div></div>
    <div class="field"><span class="lab">Logo</span><div style="display:flex;gap:12px;align-items:center"><div id="cLogoP">${r.logo?`<img src="${esc(r.logo)}" alt="" style="width:56px;height:56px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">`:""}</div><input id="cLogo" type="file" accept="image/*" onchange="upCoLogo(this)"></div></div>
-   <h3 style="margin:18px 0 6px">Coordonnées <small class="muted" style="font-weight:400">(visibles par vous seul, pour faire la mise en relation)</small></h3>
+   <h3 style="margin:18px 0 6px">Coordonnées <small class="muted" style="font-weight:400">(visibles par vous seul, sauf si vous cochez la case ci-dessous)</small></h3>
    <div class="row"><div class="field"><label for="cPD">Dirigeant / contact</label><input id="cPD" maxlength="200" value="${esc(pv.dirigeant||"")}"></div>
    <div class="field"><label for="cPT">Téléphone</label><input id="cPT" type="tel" maxlength="60" value="${esc(pv.telephone||"")}"></div>
    <div class="field"><label for="cPE">E-mail</label><input id="cPE" type="email" maxlength="200" value="${esc(pv.email||"")}"></div></div>
    <div class="field"><label for="cPN">Note interne</label><textarea id="cPN" style="min-height:60px">${esc(pv.note||"")}</textarea></div>
-   <div class="field"><label for="cUne">« À la une » de l'annuaire jusqu'au <span class="hint">(récompense du contributeur du mois ; laissez vide sinon)</span></label><input id="cUne" type="date" value="${esc(r.une_jusqu||"")}"></div>
+   <div class="panel" style="margin:0 0 16px;background:#fff8e1"><b>⭐ Fiche complète (payante)</b><p class="muted" style="font-size:13px;margin:4px 0 10px">${FICHES_SQL||!id?"Sans cette case, les membres voient seulement le nom, le métier, la ville, le rôle et les chantiers. Ce que vous avez saisi reste enregistré.":"Collez d'abord le fichier « 26-fiches-entreprises.sql » dans Supabase pour activer ces cases."}</p>
+    <label class="check"><input type="checkbox" id="cFull" ${r.fiche_complete?"checked":""} ${FICHES_SQL?"":"disabled"}>Afficher la fiche complète</label>
+    <label class="check"><input type="checkbox" id="cTel" ${r.contact_visible?"checked":""} ${FICHES_SQL?"":"disabled"}>Montrer les coordonnées aux membres (avec l'accord de l'entreprise)</label></div>
+   <div class="field"><label for="cUne">« À la une » sur l'accueil jusqu'au <span class="hint">(récompense du contributeur du mois ; laissez vide sinon)</span></label><input id="cUne" type="date" value="${esc(r.une_jusqu||"")}"></div>
    <div class="row"><div class="field"><label for="cC">Couleur du logo</label><input id="cC" type="color" value="${esc(r.couleur||"#0e3468")}" style="height:44px;padding:4px"></div>
-   <label class="check" style="align-self:end"><input type="checkbox" id="cVer" ${r.verifie?"checked":""}>Profil vérifié</label></div>
+   <label class="check" style="align-self:end"><input type="checkbox" id="cVer" ${r.verifie?"checked":""}>Profil vérifié <span class="hint">(badge affiché sur les fiches complètes)</span></label></div>
    <button class="btn primary lg" style="width:100%">Enregistrer</button></form>`);
 }
 async function saveCo(e,id){
@@ -1893,6 +1903,7 @@ async function saveCo(e,id){
   const row={nom:$("#cN").value.trim(),categorie:$("#cK").value,ville_id:$("#cV").value||null,depuis:parseInt($("#cS").value)||null,
     effectif:$("#cE").value.trim()||null,description:$("#cD").value.trim()||null,couleur:$("#cC").value,verifie:$("#cVer").checked,
     specialites:$("#cSp").value.trim()||null,realisations:$("#cR").value.trim()||null,site:url($("#cW").value),linkedin:url($("#cL").value),logo:CO_LOGO||null,une_jusqu:$("#cUne").value||null};
+  if(FICHES_SQL){row.fiche_complete=$("#cFull").checked;row.contact_visible=$("#cTel").checked}
   const pv={dirigeant:$("#cPD").value.trim()||null,telephone:$("#cPT").value.trim()||null,email:$("#cPE").value.trim()||null,note:$("#cPN").value.trim()||null};
   let r;
   if(id)r=await sb.from("intervenants").update(row).eq("id",id);
@@ -1949,7 +1960,7 @@ async function delCo(id,btn){
 }
 
 /* Membres inscrits : validation */
-let MEM_F="attente";
+let MEM_F="tous";
 function vAdmMem(){
   const all=ADM.mem||[];
   const L=all.filter(x=>MEM_F==="tous"||x.statut===MEM_F);
@@ -1962,11 +1973,11 @@ function vAdmMem(){
    ${L.map(x=>{const tel=(x.telephone||"").replace(/[^\d]/g,"").replace(/^0/,"212");
      const msg=encodeURIComponent("Bonjour "+(x.nom||"")+", votre accès à la plateforme BTP Direct est validé ! Connectez-vous ici : "+location.href.split("#")[0]+"#/connexion");
      const li=/^https:\/\/([a-z]{2,3}\.)?linkedin\.com\//i.test(x.linkedin||"")?x.linkedin:"";
-     return `<tr><td><b>${esc(x.nom||"")}</b>${x.societe?`<br><small class="muted">${esc(x.societe)}</small>`:""}<br>${li?`<a href="${esc(li)}" target="_blank" rel="noopener nofollow" style="color:#0a66c2;font-weight:600;font-size:13px">Voir le profil LinkedIn ↗</a><br>`:'<small class="muted">Pas de LinkedIn</small><br>'}${st[x.statut]||""}${(()=>{const ps=ADM.sig.filter(s=>s.user_id===x.user_id);return ps.length?`<br><a href="#/admin/signalements" onclick="SIG_ALL=true" style="font-size:13px;font-weight:600;color:var(--fini)">📷 Panneau envoyé : ${esc(ps[0].nom)} (${esc(vNom(ps[0].ville_id))})${ps.length>1?" + "+(ps.length-1):""}</a>`:x.statut==="attente"?'<br><small class="muted">📷 Pas encore de panneau</small>':""})()}</td>
+     return `<tr><td><b>${esc(x.nom||"")}</b>${x.societe?`<br><small class="muted">${esc(x.societe)}</small>`:""}<br>${li?`<a href="${esc(li)}" target="_blank" rel="noopener nofollow" style="color:#0a66c2;font-weight:600;font-size:13px">Voir le profil LinkedIn ↗</a><br>`:'<small class="muted">Pas de LinkedIn</small><br>'}${st[x.statut]||""}${(()=>{const ps=ADM.sig.filter(s=>s.user_id===x.user_id);return ps.length?`<br><a href="#/admin/signalements" onclick="SIG_ALL=true" style="font-size:13px;font-weight:600;color:var(--fini)">📷 Chantier signalé : ${esc(ps[0].nom)} (${esc(vNom(ps[0].ville_id))})${ps.length>1?" + "+(ps.length-1):""}</a>`:""})()}</td>
      <td>${x.telephone?`<a href="https://wa.me/${tel}" target="_blank" rel="noopener">${esc(x.telephone)}</a>`:""}${x.email?`<br><a href="mailto:${esc(x.email)}">${esc(x.email)}</a>`:""}</td>
      <td class="hide-sm">${esc(x.profil||"")}<br><small class="muted">${esc(x.ville||"")}${(x.interets||[]).length?" · "+esc(x.interets.join(", ")):""}</small></td>
      <td class="hide-sm"><small>${esc(dateFr(x.created_at))}</small></td>
-     <td><div class="acts">${x.statut!=="valide"?`<button class="btn primary" onclick="memStatut('${esc(x.user_id)}','valide')">Valider</button>`:(tel?`<a class="btn wa" href="https://wa.me/${tel}?text=${msg}" target="_blank" rel="noopener">Prévenir</a>`:"")}${x.statut==="attente"?`<button class="btn" onclick="memStatut('${esc(x.user_id)}','refuse')">Refuser</button>`:x.statut==="valide"?`<button class="btn" onclick="memStatut('${esc(x.user_id)}','attente')">Retirer l'accès</button>`:""}</div></td></tr>`}).join("")}
+     <td><div class="acts">${x.statut!=="valide"?`<button class="btn primary" onclick="memStatut('${esc(x.user_id)}','valide')">Valider</button>`:(tel?`<a class="btn wa" href="https://wa.me/${tel}?text=${msg}" target="_blank" rel="noopener">Prévenir</a>`:"")}${x.statut==="attente"?`<button class="btn" onclick="memStatut('${esc(x.user_id)}','refuse')">Refuser</button>`:x.statut==="valide"?`<button class="btn" onclick="memStatut('${esc(x.user_id)}','refuse')">Retirer l'accès</button>`:""}</div></td></tr>`}).join("")}
    </tbody></table></div>`:`<div class="empty">${MEM_F==="attente"?"Aucune inscription en attente.":"Personne dans cette liste."}</div>`}
    ${ADM.ins.length?`<h2 style="font-size:19px;margin:28px 0 12px">Ancienne liste d'attente (${ADM.ins.length})</h2><p class="muted" style="margin:-6px 0 12px;font-size:14px">Personnes inscrites avant la création des comptes. Invitez-les à créer leur compte sur le site.</p>
    <div class="tbl-wrap"><table class="adm"><tbody>${ADM.ins.map(x=>{const tel=(x.telephone||"").replace(/[^\d]/g,"").replace(/^0/,"212");const msg=encodeURIComponent("Bonjour "+(x.nom||"")+", la plateforme BTP Direct est prête ! Créez votre compte ici : "+location.href.split("#")[0]+"#/inscription");return `<tr><td><b>${esc(x.nom||"")}</b><br><small class="muted">${esc(x.profil||"")} ${esc(x.ville||"")}</small></td><td>${esc(x.telephone||"")}<br>${esc(x.email||"")}</td><td><div class="acts">${tel?`<a class="btn wa" href="https://wa.me/${tel}?text=${msg}" target="_blank" rel="noopener">Inviter</a>`:""}</div></td></tr>`}).join("")}</tbody></table></div>`:""}
@@ -1976,7 +1987,7 @@ async function memStatut(uid,statut){
   const {error}=await sb.from("membres").update({statut,valide_le:statut==="valide"?new Date().toISOString():null}).eq("user_id",uid);
   if(error)return toast("Erreur : "+error.message);
   await loadAdmin();updateNav();route();
-  toast(statut==="valide"?"Accès validé : la personne verra un message de bienvenue à sa prochaine connexion. Vous pouvez aussi la prévenir sur WhatsApp.":statut==="refuse"?"Inscription refusée":"Accès retiré");
+  toast(statut==="valide"?"Accès validé : la personne verra un message de bienvenue à sa prochaine connexion. Vous pouvez aussi la prévenir sur WhatsApp.":"Accès retiré");
 }
 /* Admin : publicités */
 let PED=null;
@@ -2132,17 +2143,22 @@ function exportCt(){
 function vAdmReg(){
   return `<div class="wrap">${admTabs("reglages")}
    <div class="panel" style="max-width:640px"><h2>Qui peut voir les chantiers ?</h2>
-    <p class="muted">${SITE_PUBLIC?"<b style='color:var(--ao)'>Tout le monde</b>, même sans compte. Seuls les membres validés peuvent signaler un chantier.":"<b style='color:var(--fini)'>Uniquement les membres que vous avez validés</b> (onglet « Inscrits »). Les autres visiteurs voient la page d'accueil avec « Inscrivez-vous pour y accéder ». C'est le réglage recommandé."}</p>
-    <button class="btn lg" onclick="setPublic(${!SITE_PUBLIC})">${SITE_PUBLIC?"Réserver aux membres validés":"Ouvrir à tout le monde sans inscription"}</button>
+    <p class="muted">${SITE_PUBLIC?"<b style='color:var(--ao)'>Tout le monde</b>, même sans compte. Seuls les membres validés peuvent signaler un chantier.":"<b style='color:var(--fini)'>Uniquement les inscrits</b> : l'accès s'ouvre tout seul dès que la personne a rempli le formulaire et confirmé son e-mail. Vous pouvez retirer un accès dans l'onglet « Inscrits ». Les visiteurs voient les derniers chantiers verrouillés 🔒. C'est le réglage recommandé."}</p>
+    <button class="btn lg" onclick="setPublic(${!SITE_PUBLIC})">${SITE_PUBLIC?"Réserver aux inscrits":"Ouvrir à tout le monde sans inscription"}</button>
    </div>
    <div class="panel" style="max-width:640px"><h2>Publicités</h2>
     <p class="muted">${PUBS_ON?"<b style='color:var(--ao)'>Visibles</b> : les membres voient les bannières et les encarts « Annoncer ici ».":"<b style='color:var(--fini)'>Masquées</b> : les membres et les visiteurs ne voient aucune publicité ni aucun espace publicitaire. Vous pouvez quand même préparer vos bannières dans l'onglet Publicités."}</p>
     <button class="btn lg" onclick="setPubs(${!PUBS_ON})">${PUBS_ON?"Masquer les publicités":"Afficher les publicités sur le site"}</button>
    </div>
+   <div class="panel" style="max-width:640px"><h2>Annuaire des entreprises</h2>
+    <p class="muted">${ANNUAIRE_ON?"<b style='color:var(--ao)'>Visible</b> : l'annuaire est dans le menu et en bas de page.":"<b style='color:var(--fini)'>Caché</b> : l'annuaire n'est plus dans les menus. Les fiches des entreprises restent accessibles depuis les chantiers et rien n'est supprimé."}</p>
+    <button class="btn lg" onclick="setAnnuaire(${!ANNUAIRE_ON})">${ANNUAIRE_ON?"Cacher l'annuaire":"Réafficher l'annuaire"}</button>
+   </div>
    <div class="panel" style="max-width:640px"><h2>Bon à savoir</h2><p class="muted" style="margin:0">Pour ajouter une ville qui manque, ou modifier le numéro WhatsApp et les liens LinkedIn, demandez à Claude : c'est une petite modification.</p></div></div>`;
 }
+async function setAnnuaire(v){const {error}=await sb.from("reglages").update({annuaire_visible:v}).eq("id",1);if(error)return toast(/annuaire_visible/.test(error.message)?"Collez d'abord le fichier 26-fiches-entreprises.sql dans Supabase.":"Erreur : "+error.message);await refresh();updateNav();route();toast(v?"Annuaire visible sur le site":"Annuaire caché")}
 async function setPubs(v){const {error}=await sb.from("reglages").update({pubs_visibles:v}).eq("id",1);if(error)return toast(/pubs_visibles/.test(error.message)?"Collez d'abord le fichier 14-publicites-masquees.sql dans Supabase.":"Erreur : "+error.message);await refresh();route();toast(v?"Publicités visibles sur le site":"Publicités masquées")}
-async function setPublic(v){const {error}=await sb.from("reglages").update({site_public:v}).eq("id",1);if(error)return toast("Erreur : "+error.message);await refresh();route();toast(v?"Chantiers visibles par tout le monde":"Chantiers réservés aux membres validés")}
+async function setPublic(v){const {error}=await sb.from("reglages").update({site_public:v}).eq("id",1);if(error)return toast("Erreur : "+error.message);await refresh();route();toast(v?"Chantiers visibles par tout le monde":"Chantiers réservés aux inscrits")}
 
 /* ---------- Mon profil (membre) ---------- */
 function vProfil(){
@@ -2214,13 +2230,11 @@ function route(){
   }
   else if(r==="connexion"){if(SESSION){location.hash=IS_ADMIN?"#/admin":"#/";return}app.innerHTML=vLogin(false);navKey="home"}
   else if(r==="profil"){if(!SESSION){location.hash="#/connexion";return}app.innerHTML=vProfil();navKey="profil"}
-  else if(r==="inscription"&&!SESSION){app.innerHTML=vBientot();navKey="home";setTimeout(()=>{const f=$("#acces");if(f)f.scrollIntoView({behavior:"smooth"})},60)}
-  else if(r==="signaler"&&SESSION&&MEMBRE&&MEMBRE.statut==="attente"){app.innerHTML=vSignal(true)}
-  else if(SESSION&&MEMBRE&&MEMBRE.statut==="attente"&&!ACCESS()){app.innerHTML=vApercu();loadApercu();navKey="home"}
+  else if(r==="inscription"&&!SESSION){app.innerHTML=vBientot();loadVerrou().then(()=>{const f=$("#acces");if(f)f.scrollIntoView({behavior:"smooth"})});navKey="home"}
   else if(SESSION&&!ACCESS()){app.innerHTML=vAttente();navKey="home"}
   else if(r==="signaler"&&CAN_SIGNAL()){app.innerHTML=vSignal()}
   else if(r==="signaler"){location.hash=SESSION?"#/":"#/inscription";return}
-  else if(closed){app.innerHTML=vBientot();navKey="home"}
+  else if(closed){app.innerHTML=vBientot();loadVerrou();navKey="home"}
   else if(r===""){app.innerHTML=vHome();fitTo(makeMap($("#map1"),PUB(),[32.2,-6.4],6),PUB());loadTopCt()}
   else if(r==="classement"&&SESSION){app.innerHTML=vClassement();loadClassement()}
   else if(r==="discussions"&&DISC_MEMBRE()){app.innerHTML=vDiscussions();loadDiscussions();navKey="discussions"}
@@ -2231,7 +2245,8 @@ function route(){
   else if(r==="chantiers"){app.innerHTML=vList(null);bindList(null)}
   else if(r==="villes"){app.innerHTML=vVilles();makeMap($("#map1"),PUB(),[31.8,-7.2],5)}
   else if(r==="chantier"){app.innerHTML=vDetail(a);const c=CH.find(x=>x.id==a);if(c&&(c.publie||IS_ADMIN)){loadSocial(c.id);loadEtapes(c.id);if(SESSION&&c.publie)loadAutFiche(c.id);makeMap($("#map1"),[c],llOf(c),c.lat!=null?15:13);if(c.publie&&!IS_ADMIN&&sessionStorage.getItem("v"+c.id)!=="1"){try{sessionStorage.setItem("v"+c.id,"1")}catch(e){}sb.rpc("compter_vue",{cid:c.id}).then(()=>{})}}navKey="chantiers"}
-  else if(r==="entreprise"&&CO[a]){app.innerHTML=vCompany(a);loadCoPriv(a);const l=chOf(a);const ctr=CO[a].v&&VILLES[CO[a].v]?VILLES[CO[a].v].ll:[31.8,-7.2];fitTo(makeMap($("#map1"),l,ctr,6),l,20);navKey="entreprises"}
+  else if(r==="entreprise"&&CO[a]){app.innerHTML=vCompany(a);loadCoPriv(a);loadCoPub(a);const l=chOf(a);const ctr=CO[a].v&&VILLES[CO[a].v]?VILLES[CO[a].v].ll:[31.8,-7.2];fitTo(makeMap($("#map1"),l,ctr,6),l,20);navKey=ANNUAIRE_ON?"entreprises":"chantiers"}
+  else if(r==="entreprises"&&!ANNUAIRE_ON){location.replace("#/chantiers");return}
   else if(r==="entreprises"){app.innerHTML=vCompanies();if($("#cfQ"))filtreCo()}
   else app.innerHTML=vNotFound();
   $$("nav.main a").forEach(x=>{if(x.dataset.r===navKey)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current")});
@@ -2244,7 +2259,7 @@ function bienvenue(){
   if(IS_ADMIN||!MEMBRE||MEMBRE.statut!=="valide")return;
   const k="btp_bienvenue_"+MEMBRE.user_id;
   try{if(localStorage.getItem(k))return;localStorage.setItem(k,"1")}catch(e){return}
-  openModal(`<div class="success" style="padding:16px 0 4px"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="padding:0">Votre compte est validé, bienvenue dans la communauté !</h2><p>Merci ${esc(MEMBRE.nom||"")} ! Vous faites maintenant partie de la communauté BTP Direct : les chantiers du Maroc, leurs intervenants, et des échanges entre professionnels du BTP, de la construction et de l'architecture. Aimez, commentez, partagez et signalez de nouveaux chantiers.</p><button class="btn primary lg" onclick="closeModal()">Découvrir les chantiers</button></div>`);
+  openModal(`<div class="success" style="padding:16px 0 4px"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="padding:0">Tous les chantiers sont débloqués, bienvenue !</h2><p>Merci ${esc(MEMBRE.nom||"")} ! Vous faites maintenant partie de la communauté BTP Direct : les chantiers du Maroc, leurs intervenants, et des échanges entre professionnels du BTP, de la construction et de l'architecture. Aimez, commentez, partagez et signalez de nouveaux chantiers.</p><button class="btn primary lg" onclick="closeModal()">Découvrir les chantiers</button></div>`);
 }
 window.addEventListener("hashchange",route);
 
