@@ -13,6 +13,9 @@ const SOURCES=["Panneau de chantier photographié","Photo du panneau envoyée pa
 const PALETTE=["#0e3468","#2f7d4f","#b5562b","#6b4fa0","#a3191f","#8a5a00","#3b6e8f","#4a4f55","#c27b00","#1d6f6a","#33507a","#9a3d64","#2a5f9e","#6d5a3c"];
 
 /* ---------- État ---------- */
+/* Offres payantes pour les membres (contacts, abonnement Pro) : mises de côté, la plateforme est gratuite.
+   Pour les remettre un jour : ajouter OFFRES_MEMBRES: true, dans config.js. */
+const OFFRES_MEMBRES=!!(window.BTP_CONFIG||{}).OFFRES_MEMBRES;
 let sb=null, SESSION=null, IS_ADMIN=false, SITE_PUBLIC=false, PUBS_ON=false, ANNUAIRE_ON=false, FICHES_SQL=false, READY=false;
 let VILLES={}, CO={}, CH=[];
 let ADM={sig:[],dem:[],ins:[],mem:[]};
@@ -228,6 +231,7 @@ function updateNav(){
   $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r!=="home")a.hidden=!acc||(a.dataset.r==="entreprises"&&!ANNUAIRE_ON)});
   const nd=$("#navDisc");if(nd)nd.hidden=!(acc&&DISC_MEMBRE());
   $$(".acc-only").forEach(x=>x.hidden=!acc);
+  const fo=$("#ftPlans");if(fo)fo.style.display=OFFRES_MEMBRES?"":"none";
   const fa=$("#ftAnn");if(fa)fa.style.display=ANNUAIRE_ON?"":"none";
   let np=$("#navProfil");if(!np){np=document.createElement("a");np.id="navProfil";np.href="#/profil";np.dataset.r="profil";np.className="nav-sm";np.textContent="Mon profil";$("#navOut").before(np)}
   np.hidden=!(SESSION&&MEMBRE);
@@ -477,7 +481,7 @@ function vHome(){
   </div>${SESSION?`<aside class="top-side" id="topCt"><div class="loading"><div class="spin"></div></div></aside>`:""}</div></section>
 
   ${mpListe().length?`<section class="blk" style="padding-top:0"><div class="wrap">
-    <div class="sec-h"><div><h2>Marchés publics attribués</h2><p>Qui a gagné, pour quel chantier, et qui contacter.</p></div><a class="more" href="#/marches-publics">Tous les marchés →</a></div>
+    <div class="sec-h"><div><h2>Marchés publics attribués</h2><p>Qui a gagné, et pour quel chantier.</p></div><a class="more" href="#/marches-publics">Tous les marchés →</a></div>
     <div class="grid">${mpListe().slice(0,4).map(cardHome).join("")}</div>
   </div></section>`:""}
 
@@ -567,6 +571,7 @@ function vDetail(id){
   else if(n===1) gal=`<div class="gallery g1"><div><img src="${esc(ph[0])}" alt="${esc(c.nom)}" onclick="openLb(${c.id},0)"><span class="cap">${cap}</span></div></div>`;
   else if(n===2) gal=`<div class="gallery g2"><div><img src="${esc(ph[0])}" alt="${esc(c.nom)}" onclick="openLb(${c.id},0)"><span class="cap">${cap}</span></div><div><img src="${esc(ph[1])}" alt="" onclick="openLb(${c.id},1)"></div></div>`;
   else gal=`<div class="gallery"><div><img src="${esc(ph[0])}" alt="${esc(c.nom)}" onclick="openLb(${c.id},0)"><span class="cap">${cap}</span></div><div><img src="${esc(ph[1])}" alt="" onclick="openLb(${c.id},1)"></div><div><img src="${esc(ph[2])}" alt="" onclick="openLb(${c.id},2)">${n>3?`<span class="cnt">+ ${n-3} photo${n>4?"s":""}</span>`:""}</div></div>`;
+  const avecContact=OFFRES_MEMBRES||(SESSION&&c.ints.some(i=>CO[i[1]].tel&&!CO[i[1]].masque));
   return `<div class="wrap">
    <div class="crumbs"><a href="#/">Accueil</a> › <a href="#/ville/${c.v}">${esc(city.n)}</a> › ${esc(c.nom)}</div>
    ${!c.publie?`<div class="draft" style="margin-bottom:12px">Brouillon : cette fiche n'est pas visible du public. <a href="#/admin/edit/${c.id}">Modifier</a></div>`:IS_ADMIN?`<div style="text-align:right;margin-bottom:8px"><a class="btn" href="#/admin/edit/${c.id}">✎ Modifier cette fiche</a></div>`:""}
@@ -589,8 +594,8 @@ function vDetail(id){
      ${c.desc?`<div class="panel"><h2>Le projet</h2><p style="margin:0;white-space:pre-line">${esc(c.desc)}</p></div>`:""}
      <div class="panel" id="social" data-cid="${c.id}"><div class="social-bar"><button class="sbtn" disabled>♡ J'aime</button><button class="sbtn" disabled>💬 Commenter</button><button class="sbtn" onclick="openShare(${c.id})">↗ Partager</button></div></div>
      <div class="panel"><h2>Intervenants</h2>
-      ${c.ints.length?`<table class="ints"><thead><tr><th>Rôle</th><th>Société</th><th class="c-contact">Contact</th></tr></thead><tbody>
-      ${c.ints.map(([r,id])=>`<tr><td class="role">${esc(r)}</td><td>${CO[id].masque&&!IS_ADMIN?`<b>${esc(CO[id].n)}</b>`:`<a href="#/entreprise/${esc(id)}">${esc(CO[id].n)}</a>`} ${CO[id].ver?`<span class="ver" title="Profil vérifié">${verI}</span>`:""}</td><td class="c-contact">${CO[id].tel&&SESSION&&!CO[id].masque?`<a href="#/entreprise/${esc(id)}" style="font-weight:600">Voir le contact</a>`:`<button class="lock" onclick="openContact(${c.id},'${esc(id)}')">${lockI}<span class="blur">+212 6 •• •• •• ••</span></button>`}</td></tr>`).join("")}
+      ${c.ints.length?`<table class="ints"><thead><tr><th>Rôle</th><th>Société</th>${avecContact?`<th class="c-contact">Contact</th>`:""}</tr></thead><tbody>
+      ${c.ints.map(([r,id])=>`<tr><td class="role">${esc(r)}</td><td>${CO[id].masque&&!IS_ADMIN?`<b>${esc(CO[id].n)}</b>`:`<a href="#/entreprise/${esc(id)}">${esc(CO[id].n)}</a>`} ${CO[id].ver?`<span class="ver" title="Profil vérifié">${verI}</span>`:""}</td>${avecContact?`<td class="c-contact">${CO[id].tel&&SESSION&&!CO[id].masque?`<a href="#/entreprise/${esc(id)}" style="font-weight:600">Voir le contact</a>`:OFFRES_MEMBRES?`<button class="lock" onclick="openContact(${c.id},'${esc(id)}')">${lockI}<span class="blur">+212 6 •• •• •• ••</span></button>`:""}</td>`:""}</tr>`).join("")}
       </tbody></table>`:'<p class="muted" style="margin:0">Intervenants en cours d\'identification.</p>'}
       <p class="muted" style="font-size:13px;margin:12px 0 0">Vous êtes intervenant sur ce chantier et n'apparaissez pas ? <a href="#/" onclick="openCorrection(${c.id},true);return false" style="color:var(--accent);font-weight:600">Ajoutez votre société</a></p>
      </div>
@@ -603,13 +608,14 @@ function vDetail(id){
     </div>
     <aside>
      <div class="panel contact-box"><h2>Travailler sur ce chantier</h2>
-      <p>Vous êtes fournisseur, sous-traitant ou bureau d'études ? Obtenez les coordonnées des décideurs.</p>
+      ${OFFRES_MEMBRES?`<p>Vous êtes fournisseur, sous-traitant ou bureau d'études ? Obtenez les coordonnées des décideurs.</p>
       ${mo?`<div class="lockrow"><span>Maître d'ouvrage</span><span class="lock">${lockI}<span class="blur">contact@••••••.ma</span></span></div>`:""}
       ${eg?`<div class="lockrow"><span>Conducteur de travaux</span><span class="lock">${lockI}<span class="blur">+212 6 •• •• ••</span></span></div>`:""}
       <div class="lockrow"><span>Responsable achats</span><span class="lock">${lockI}<span class="blur">achats@••••••.ma</span></span></div>
       <button class="btn primary lg" onclick="openContact(${c.id})">Obtenir le contact</button>
       <button class="btn lg" style="width:100%;margin-top:8px" onclick="openInteret(${c.id})">✋ Je suis intéressé</button>
-      <div class="note">Mise en relation à l'unité ou incluse dans l'abonnement Pro</div>
+      <div class="note">Mise en relation à l'unité ou incluse dans l'abonnement Pro</div>`:`<p>Vous êtes fournisseur, sous-traitant ou bureau d'études ? Dites ce que vous proposez : l'équipe BTP Direct transmet votre demande au bon interlocuteur. C'est gratuit.</p>
+      <button class="btn primary lg" onclick="openInteret(${c.id})">✋ Je suis intéressé</button>`}
      </div>
      ${c.ints.filter(i=>i[0]!=="Sous-traitant"&&i[0]!=="Fournisseur").length?`<div class="panel" style="padding:4px;background:var(--panel);border:0">
       <div class="panneau-in">
@@ -639,14 +645,14 @@ function vCompany(id){
     <div class="meta"><span>${esc(co.k)}</span>${co.v&&VILLES[co.v]?`<span>Siège : ${esc(vNom(co.v))}</span>`:""}${co.since?`<span>Depuis ${esc(co.since)}</span>`:""}${co.eff?`<span>${esc(co.eff)} salariés</span>`:""}</div>
     ${co.spec?`<p style="margin:8px 0 0">${esc(co.spec)}</p>`:""}
     ${lienOk(co.site)||lienOk(co.li)?`<div class="co-links">${lienOk(co.site)?`<a class="btn" href="${esc(co.site)}" target="_blank" rel="noopener nofollow">Site web ↗</a>`:""}${lienOk(co.li)?`<a class="btn" href="${esc(co.li)}" target="_blank" rel="noopener nofollow">LinkedIn ↗</a>`:""}</div>`:""}</div>
-    <div class="acts">${IS_ADMIN?`<button class="btn" onclick="editCo('${esc(id)}')">✎ Modifier</button>`:""}<button class="btn primary" onclick="${co.tel&&SESSION?`document.getElementById('coCoord').scrollIntoView({behavior:'smooth',block:'center'})`:`openContact(null,'${esc(id)}')`}">${co.tel&&SESSION?"Voir les coordonnées":"Obtenir le contact"}</button></div></div>
+    <div class="acts">${IS_ADMIN?`<button class="btn" onclick="editCo('${esc(id)}')">✎ Modifier</button>`:""}${(co.tel&&SESSION)||OFFRES_MEMBRES?`<button class="btn primary" onclick="${co.tel&&SESSION?`document.getElementById('coCoord').scrollIntoView({behavior:'smooth',block:'center'})`:`openContact(null,'${esc(id)}')`}">${co.tel&&SESSION?"Voir les coordonnées":"Obtenir le contact"}</button>`:""}</div></div>
    <div class="co-stats">
     <div class="fact"><span>Chantiers référencés</span><b>${list.length}</b></div>
     <div class="fact"><span>En cours</span><b>${list.filter(c=>c.st==="cours").length}</b></div>
     <div class="fact"><span>Terminés</span><b>${list.filter(c=>c.st==="fini").length}</b></div>
     <div class="fact"><span>Villes</span><b>${villes.length}</b></div>
    </div>
-   ${co.full?"":`<div class="claim"><div><b>C'est votre entreprise ?</b><p>Votre entreprise est déjà vue sur BTP Direct. Complétez votre fiche pour qu'on puisse vous contacter : logo, présentation, références, liens, badge vérifié et coordonnées visibles par tous les membres. La fiche complète est incluse dans l'offre Partenaire du mois.</p></div><button class="btn brand" onclick="openClaim('${esc(id)}')">Compléter ma fiche</button></div>`}
+   ${co.full?"":`<div class="claim"><div><b>C'est votre entreprise ?</b><p>Votre entreprise est déjà vue sur BTP Direct. Complétez votre fiche pour qu'on puisse vous contacter : logo, présentation, références, liens, badge vérifié et coordonnées visibles par tous les membres${ANNUAIRE_ON?", et votre place dans l'annuaire":""}. La fiche complète est incluse dans l'offre Partenaire du mois.</p></div><button class="btn brand" onclick="openClaim('${esc(id)}')">Compléter ma fiche</button></div>`}
    <div class="detail" style="margin-top:0">
     <div>
      <div class="sec-h"><div><h2>Ses chantiers</h2>${roles.length?`<p>Rôles : ${esc(roles.join(", "))}</p>`:""}</div></div>
@@ -657,7 +663,7 @@ function vCompany(id){
      ${co.d?`<div class="panel"><h2>À propos</h2><p style="margin:0;font-size:14px;white-space:pre-line">${esc(co.d)}</p></div>`:""}
      ${co.real?`<div class="panel"><h2>Références</h2><p style="margin:0;font-size:14px;white-space:pre-line">${esc(co.real)}</p></div>`:""}
      <div class="panel"><h2>Implantation</h2><div class="mapbox"><div class="map sm" id="map1" style="height:220px"></div></div></div>
-     ${co.tel&&SESSION?`<div class="panel" id="coCoord"><h2>Coordonnées</h2><div class="loading"><div class="spin"></div></div></div>`:`<div class="panel contact-box"><h2>Coordonnées</h2>
+     ${co.tel&&SESSION?`<div class="panel" id="coCoord"><h2>Coordonnées</h2><div class="loading"><div class="spin"></div></div></div>`:!OFFRES_MEMBRES?"":`<div class="panel contact-box"><h2>Coordonnées</h2>
       <div class="lockrow"><span>Téléphone</span><span class="lock">${lockI}<span class="blur">+212 5 •• •• •• ••</span></span></div>
       <div class="lockrow"><span>E-mail</span><span class="lock">${lockI}<span class="blur">contact@••••••.ma</span></span></div>
       <div class="lockrow"><span>Dirigeant</span><span class="lock">${lockI}<span class="blur">M. •••••• ••••••</span></span></div>
@@ -673,7 +679,7 @@ function uneBloc(){
 }
 function vCompanies(){
   const n=id=>chOf(id).length;
-  const ids=Object.keys(CO).filter(id=>!CO[id].masque&&(IS_ADMIN||n(id)));
+  const ids=Object.keys(CO).filter(id=>!CO[id].masque&&CO[id].full); /* seulement les entreprises qui ont la fiche complète */
   const cats=[...ROLES,...new Set(ids.map(id=>CO[id].k).filter(k=>!ROLES.includes(k)))];
   const groups=cats.map(r=>[r,ids.filter(id=>CO[id].k===r)]).filter(g=>g[1].length);
   const today=new Date().toISOString().slice(0,10),une=ids.filter(id=>{const u=(CO[id].raw||{}).une_jusqu;return u&&u>=today});
@@ -682,7 +688,7 @@ function vCompanies(){
    <div class="page-h"><div><h1>Annuaire des entreprises</h1><p>Maîtres d'ouvrage, architectes, bureaux d'études, entreprises : chaque société a son profil, ses références et ses chantiers.</p></div></div>
    ${groups.length?`<div class="co-filtres"><input id="cfQ" type="search" placeholder="Rechercher une société, une spécialité…" oninput="filtreCo()"><select id="cfK" onchange="filtreCo()"><option value="">Tous les métiers</option>${groups.map(([r])=>`<option value="${esc(r)}">${esc(r)}</option>`).join("")}</select><select id="cfV" onchange="filtreCo()"><option value="">Toutes les villes</option>${Object.entries(VILLES).filter(([k])=>ids.some(id=>CO[id].v===k)).map(([k,c])=>`<option value="${k}">${esc(c.n)}</option>`).join("")}</select></div><p class="muted" id="cfN" style="font-size:13.5px"></p>`:""}
    ${une.length?`<div class="co-une"><h2 style="font-size:19px;margin:6px 0 12px">⭐ À la une</h2><div class="co-list">${une.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${esc(CO[id].k||"")}${CO[id].v&&VILLES[CO[id].v]?" · "+esc(vNom(CO[id].v)):""} · Contributeur du mois</small></div></a>`).join("")}</div></div>`:""}
-   ${groups.length?groups.map(([r,ids])=>`<div class="co-grp"><h2 style="font-size:19px;margin:22px 0 12px">${esc(plural(r))}</h2><div class="co-list">${ids.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}" data-k="${esc(CO[id].k)}" data-v="${esc(CO[id].v||"")}" data-n="${esc(norm([CO[id].n,CO[id].spec,CO[id].real].join(" ")))}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${CO[id].v&&VILLES[CO[id].v]?esc(vNom(CO[id].v))+" · ":""}${n(id)} chantier${n(id)>1?"s":""}</small></div></a>`).join("")}</div></div>`).join(""):'<div class="empty">Les entreprises apparaîtront ici dès la publication des premiers chantiers.</div>'}
+   ${groups.length?groups.map(([r,ids])=>`<div class="co-grp"><h2 style="font-size:19px;margin:22px 0 12px">${esc(plural(r))}</h2><div class="co-list">${ids.map(id=>`<a class="co-item" href="#/entreprise/${esc(id)}" data-k="${esc(CO[id].k)}" data-v="${esc(CO[id].v||"")}" data-n="${esc(norm([CO[id].n,CO[id].spec,CO[id].real].join(" ")))}">${coLogo(id)}<div><b>${esc(CO[id].n)} ${CO[id].ver?`<span class="ver">${verI}</span>`:""}</b><small>${CO[id].v&&VILLES[CO[id].v]?esc(vNom(CO[id].v))+" · ":""}${n(id)?`${n(id)} chantier${n(id)>1?"s":""}`:"Profil complet"}</small></div></a>`).join("")}</div></div>`).join(""):'<div class="empty">Les premières entreprises arrivent bientôt.</div>'}
   </div>`;
 }
 
@@ -1238,6 +1244,7 @@ async function sendDemande(e){
   $("#modalC").innerHTML=`<button class="x" onclick="closeModal()" aria-label="Fermer">×</button><div class="success" style="padding:20px 0"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="padding:0">Demande envoyée</h2><p>${esc(DEM.ok||"Merci ! L'équipe BTP Direct vous recontacte très vite.")}</p><button class="btn" onclick="closeModal()">Fermer</button></div>`;
 }
 function openContact(cid,coid){
+  if(!OFFRES_MEMBRES)return;
   const c=cid?CH.find(x=>x.id===cid):null;
   const who=coid&&CO[coid]?CO[coid].n:(c?"les intervenants de « "+c.nom+" »":"");
   openModal(`<h2>Obtenir le contact</h2><p>Accédez aux coordonnées de ${esc(who)} : nom du décideur, téléphone, e-mail.</p>
@@ -1252,6 +1259,7 @@ function contactStep(cid,coid,offre){
    demandeForm({type:offre==="Abonnement Pro"?"abonnement":"contact",chantier_id:cid,intervenant_id:coid,offre,btn:"Envoyer ma demande",msgLabel:"Votre besoin (facultatif)",msgPh:"Ex. : je suis fournisseur d'aluminium et je cherche le responsable achats",ok:"Merci ! L'équipe BTP Direct vous recontacte sous 24 h pour la mise en relation."}));
 }
 function openPlans(){
+  if(!OFFRES_MEMBRES)return;
   openModal(`<h2>Abonnement Pro</h2><p>Pour les fournisseurs, sous-traitants et bureaux d'études qui cherchent des chantiers : contacts des décideurs, alertes et exports.</p>
    <div class="plans">
     <div class="plan"><b>Mise en relation</b><div class="price">149 <small>MAD / contact</small></div><ul><li>1 contact vérifié</li><li>Mise en relation par l'équipe</li></ul><button class="btn" onclick="contactStep(null,null,'Mise en relation')">Choisir</button></div>
@@ -1470,7 +1478,7 @@ function mpPanel(c){
 function vMarches(){
   const l=mpListe();
   return `<div class="wrap"><div class="crumbs"><a href="#/">Accueil</a> › Marchés publics attribués</div>
-   <div class="page-h"><div><h1>Marchés publics attribués</h1><p>Qui a gagné, pour quel chantier, et qui contacter. Les appels d'offres officiels restent sur marchespublics.gov.ma.</p></div></div>
+   <div class="page-h"><div><h1>Marchés publics attribués</h1><p>Qui a gagné, et pour quel chantier. Les appels d'offres officiels restent sur marchespublics.gov.ma.</p></div></div>
    ${l.length?`<div class="tbl-wrap"><table class="adm"><thead><tr><th>Chantier</th><th class="hide-sm">Maître d'ouvrage</th><th>Attributaire</th><th class="hide-sm">Montant</th><th class="hide-sm">Attribué le</th><th></th></tr></thead><tbody>
    ${l.map(c=>{const eg=egOf(c),mo=moOf(c),lien=/^https:\/\//i.test(c.raw.ao_lien||"")?c.raw.ao_lien:"";return `<tr><td><a href="#/chantier/${c.id}" style="font-weight:600;text-decoration:none">${esc(c.nom)}</a><br><small class="muted">${esc(vNom(c.v))} · ${esc(c.type)}</small></td>
     <td class="hide-sm">${mo?`<a href="#/entreprise/${esc(mo[1])}">${esc(CO[mo[1]].n)}</a>`:"—"}</td><td>${eg?`<a href="#/entreprise/${esc(eg[1])}">${esc(CO[eg[1]].n)}</a>`:"—"}</td>
@@ -1495,7 +1503,7 @@ async function loadCoPub(id){
   let d=null;try{const {data,error}=await sb.rpc("fiche_contact",{eid:id});if(!error)d=data&&data[0]}catch(e){}
   const el=$("#coCoord");if(!el||location.hash!=="#/entreprise/"+id)return;
   const t=d&&d.r_telephone,m=d&&d.r_email;
-  el.innerHTML=`<h2>Coordonnées</h2>${d&&(d.r_dirigeant||t||m)?`${d.r_dirigeant?`<div class="lockrow"><span>Contact</span><b>${esc(d.r_dirigeant)}</b></div>`:""}${t?`<div class="lockrow"><span>Téléphone</span><a href="tel:${esc(t.replace(/[^\d+]/g,""))}">${esc(t)}</a></div>`:""}${m?`<div class="lockrow"><span>E-mail</span><a href="mailto:${esc(m)}" style="overflow-wrap:anywhere">${esc(m)}</a></div>`:""}`:`<p class="muted" style="font-size:14px;margin:0 0 12px">Coordonnées bientôt disponibles.</p><button class="btn primary" onclick="openContact(null,'${esc(id)}')">Obtenir le contact</button>`}`;
+  el.innerHTML=`<h2>Coordonnées</h2>${d&&(d.r_dirigeant||t||m)?`${d.r_dirigeant?`<div class="lockrow"><span>Contact</span><b>${esc(d.r_dirigeant)}</b></div>`:""}${t?`<div class="lockrow"><span>Téléphone</span><a href="tel:${esc(t.replace(/[^\d+]/g,""))}">${esc(t)}</a></div>`:""}${m?`<div class="lockrow"><span>E-mail</span><a href="mailto:${esc(m)}" style="overflow-wrap:anywhere">${esc(m)}</a></div>`:""}`:`<p class="muted" style="font-size:14px;margin:0">Coordonnées bientôt disponibles.</p>${OFFRES_MEMBRES?`<button class="btn primary" onclick="openContact(null,'${esc(id)}')">Obtenir le contact</button>`:""}`}`;
 }
 async function loadCoPriv(id){
   const el=$("#coPriv");if(!el||!IS_ADMIN)return;
@@ -1889,7 +1897,7 @@ async function editCo(id){
    <div class="field"><label for="cPT">Téléphone</label><input id="cPT" type="tel" maxlength="60" value="${esc(pv.telephone||"")}"></div>
    <div class="field"><label for="cPE">E-mail</label><input id="cPE" type="email" maxlength="200" value="${esc(pv.email||"")}"></div></div>
    <div class="field"><label for="cPN">Note interne</label><textarea id="cPN" style="min-height:60px">${esc(pv.note||"")}</textarea></div>
-   <div class="panel" style="margin:0 0 16px;background:#fff8e1"><b>⭐ Fiche complète (payante)</b><p class="muted" style="font-size:13px;margin:4px 0 10px">${FICHES_SQL||!id?"Sans cette case, les membres voient seulement le nom, le métier, la ville, le rôle et les chantiers. Ce que vous avez saisi reste enregistré.":"Collez d'abord le fichier « 26-fiches-entreprises.sql » dans Supabase pour activer ces cases."}</p>
+   <div class="panel" style="margin:0 0 16px;background:#fff8e1"><b>⭐ Fiche complète (payante)</b><p class="muted" style="font-size:13px;margin:4px 0 10px">${FICHES_SQL||!id?"Sans cette case, les membres voient seulement le nom, le métier, la ville, le rôle et les chantiers, et l'entreprise n'est pas dans l'annuaire. Ce que vous avez saisi reste enregistré.":"Collez d'abord le fichier « 26-fiches-entreprises.sql » dans Supabase pour activer ces cases."}</p>
     <label class="check"><input type="checkbox" id="cFull" ${r.fiche_complete?"checked":""} ${FICHES_SQL?"":"disabled"}>Afficher la fiche complète</label>
     <label class="check"><input type="checkbox" id="cTel" ${r.contact_visible?"checked":""} ${FICHES_SQL?"":"disabled"}>Montrer les coordonnées aux membres (avec l'accord de l'entreprise)</label></div>
    <div class="field"><label for="cUne">« À la une » sur l'accueil jusqu'au <span class="hint">(récompense du contributeur du mois ; laissez vide sinon)</span></label><input id="cUne" type="date" value="${esc(r.une_jusqu||"")}"></div>
@@ -2151,7 +2159,7 @@ function vAdmReg(){
     <button class="btn lg" onclick="setPubs(${!PUBS_ON})">${PUBS_ON?"Masquer les publicités":"Afficher les publicités sur le site"}</button>
    </div>
    <div class="panel" style="max-width:640px"><h2>Annuaire des entreprises</h2>
-    <p class="muted">${ANNUAIRE_ON?"<b style='color:var(--ao)'>Visible</b> : l'annuaire est dans le menu et en bas de page.":"<b style='color:var(--fini)'>Caché</b> : l'annuaire n'est plus dans les menus. Les fiches des entreprises restent accessibles depuis les chantiers et rien n'est supprimé."}</p>
+    <p class="muted">${ANNUAIRE_ON?"<b style='color:var(--ao)'>Visible</b> : l'annuaire est dans le menu et en bas de page.":"<b style='color:var(--fini)'>Caché</b> : l'annuaire n'est plus dans les menus. Les fiches des entreprises restent accessibles depuis les chantiers et rien n'est supprimé."} Il ne montre que les entreprises qui ont la fiche complète.</p>
     <button class="btn lg" onclick="setAnnuaire(${!ANNUAIRE_ON})">${ANNUAIRE_ON?"Cacher l'annuaire":"Réafficher l'annuaire"}</button>
    </div>
    <div class="panel" style="max-width:640px"><h2>Bon à savoir</h2><p class="muted" style="margin:0">Pour ajouter une ville qui manque, ou modifier le numéro WhatsApp et les liens LinkedIn, demandez à Claude : c'est une petite modification.</p></div></div>`;
