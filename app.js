@@ -464,12 +464,11 @@ function vHome(){
     <div class="hero-card">
       <h3>La communauté BTP Direct</h3>
       <div class="stats">
-        <div class="stat"><b>${fmt(P.length)}</b><span>chantiers référencés</span></div>
+        <div class="stat" style="grid-column:1/-1"><b>${fmt(P.length)}</b><span>chantiers référencés</span></div>
         <div class="stat"><b>${withCh.length}</b><span>villes couvertes</span></div>
-        <div class="stat"><b>36 k</b><span>abonnés LinkedIn</span></div>
         <div class="stat"><b>${fmt(nCo)}</b><span>entreprises citées</span></div>
       </div>
-      <div class="li"><svg viewBox="0 0 24 24" fill="#fff"><rect width="24" height="24" rx="4" fill="#0a66c2"/><path d="M7 10h2v7H7zM8 6.6a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM11 10h2v1c.4-.7 1.2-1.2 2.3-1.2 2 0 2.7 1.2 2.7 3.2v4h-2v-3.6c0-1-.2-1.8-1.2-1.8s-1.4.8-1.4 1.8V17h-2z" fill="#fff"/></svg><span>36 k abonnés sur LinkedIn. Chaque nouveau chantier est relayé sur LinkedIn.</span></div>
+      <div class="li"><svg viewBox="0 0 24 24" fill="#fff"><rect width="24" height="24" rx="4" fill="#0a66c2"/><path d="M7 10h2v7H7zM8 6.6a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zM11 10h2v1c.4-.7 1.2-1.2 2.3-1.2 2 0 2.7 1.2 2.7 3.2v4h-2v-3.6c0-1-.2-1.8-1.2-1.8s-1.4.8-1.4 1.8V17h-2z" fill="#fff"/></svg><span>Chaque nouveau chantier est relayé sur LinkedIn.</span></div>
     </div>
   </div></section>
 
@@ -567,8 +566,6 @@ function vVilles(){
 function vDetail(id){
   const c=CH.find(x=>x.id==id); if(!c||(!c.publie&&!IS_ADMIN)) return vNotFound();
   const city=VILLES[c.v]||{n:"",r:""};
-  const eg=c.ints.find(i=>i[0]==="Entreprise générale");
-  const mo=c.ints.find(i=>i[0].startsWith("Maître d'ouvrage"));
   const phases=c.st==="ao"?[["Annonce du projet","done"],["Appel d'offres en cours","now"],["Attribution",""],["Démarrage des travaux",""],["Livraison",""]]
    :c.st==="cours"?[["Appel d'offres / consultation","done"],["Démarrage des travaux · "+c.debut,"done"],["Travaux en cours · "+c.av+" %","now"],["Livraison prévue · "+c.fin,""]]
    :[["Démarrage des travaux · "+c.debut,"done"],["Travaux","done"],["Réception · "+c.fin,"done"]];
@@ -616,16 +613,6 @@ function vDetail(id){
      </div>
     </div>
     <aside>
-     <div class="panel contact-box"><h2>Travailler sur ce chantier</h2>
-      ${OFFRES_MEMBRES?`<p>Vous êtes fournisseur, sous-traitant ou bureau d'études ? Obtenez les coordonnées des décideurs.</p>
-      ${mo?`<div class="lockrow"><span>Maître d'ouvrage</span><span class="lock">${lockI}<span class="blur">contact@••••••.ma</span></span></div>`:""}
-      ${eg?`<div class="lockrow"><span>Conducteur de travaux</span><span class="lock">${lockI}<span class="blur">+212 6 •• •• ••</span></span></div>`:""}
-      <div class="lockrow"><span>Responsable achats</span><span class="lock">${lockI}<span class="blur">achats@••••••.ma</span></span></div>
-      <button class="btn primary lg" onclick="openContact(${c.id})">Obtenir le contact</button>
-      <button class="btn lg" style="width:100%;margin-top:8px" onclick="openInteret(${c.id})">✋ Je suis intéressé</button>
-      <div class="note">Mise en relation à l'unité ou incluse dans l'abonnement Pro</div>`:`<p>Vous êtes fournisseur, sous-traitant ou bureau d'études ? Dites ce que vous proposez : l'équipe BTP Direct transmet votre demande au bon interlocuteur. C'est gratuit.</p>
-      <button class="btn primary lg" onclick="openInteret(${c.id})">✋ Je suis intéressé</button>`}
-     </div>
      ${c.ints.filter(i=>i[0]!=="Sous-traitant"&&i[0]!=="Fournisseur").length?`<div class="panel" style="padding:4px;background:var(--panel);border:0">
       <div class="panneau-in">
        <div class="panneau-h"><strong>${esc(c.nom)}</strong><span class="ar">لوحة الورش</span></div>
