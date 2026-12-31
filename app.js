@@ -51,8 +51,8 @@ const isNew=c=>Date.now()-new Date(c.created)<7*86400e3;
 /* Fiche modifiée dans les 7 derniers jours. La base ne change cette date que si la fiche est modifiée, jamais pour une simple visite. */
 const isMaj=c=>!isNew(c)&&!!c.updated&&Date.now()-new Date(c.updated)<7*86400e3;
 const recentTxt=c=>isNew(c)?"Nouveau":isMaj(c)?"Mis à jour cette semaine":"";
-/* Les vues ne s'affichent au public qu'à partir de ce nombre. Les vraies vues restent dans Modération. */
-const VUES_MIN=50;
+/* Le nombre de vues est réservé à l'administrateur : ni les visiteurs ni les membres ne le voient. */
+const vuesTxt=c=>IS_ADMIN?`${fmt(c.vues)} vue${c.vues>1?"s":""}`:"";
 const pin='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const lockI='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const verI='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 2.1 3.2-.3.9 3.1 2.8 1.6-1.1 3 1.1 3-2.8 1.6-.9 3.1-3.2-.3L12 22l-2.4-2.1-3.2.3-.9-3.1-2.8-1.6 1.1-3-1.1-3 2.8-1.6.9-3.1 3.2.3z"/><path d="M8 12.5l2.6 2.6L16 9.7" stroke="#fff" stroke-width="2" fill="none"/></svg>';
@@ -296,7 +296,7 @@ function comCard(cid){GO_COM=true;location.hash="#/chantier/"+cid}
 function card(c,soc){
   return `<a class="card" href="#/chantier/${c.id}"><div class="thumb">${imgOr(c.photos[0],c.seed,0,c.nom)}${badge(c.st)}${recentTxt(c)?`<span class="new${isNew(c)?"":" maj"}">${recentTxt(c)}</span>`:""}</div>
    <div class="card-b"><span class="tag" style="align-self:flex-start">${esc(c.type)}</span><h3>${esc(c.nom)}</h3>
-   <div class="loc">${pin}${esc(c.q)}${c.q?", ":""}${esc(vNom(c.v))}</div>
+   <div class="loc">${pin}${esc(c.q)}${c.q?", ":""}${esc(vNom(c.v))}</div>${IS_ADMIN?`<div class="loc">👁 ${vuesTxt(c)}</div>`:""}
    <div class="card-f"><span>${c.montant!=="n.c."?"<b>"+esc(c.montant)+"</b>":"Montant n.c."}</span><span>${esc(ago(c.updated))}</span></div>${soc?cardBar(c):""}</div></a>`;
 }
 function adSlot(side){return PUBS_ON?pubBanner(side?"cote":"accueil",null,side):""}
@@ -587,7 +587,7 @@ function vDetail(id){
     <div>
      <div class="d-h">${badge(c.st)}<span class="tag">${esc(c.type)}</span>${c.pub?'<span class="tag" style="background:var(--fini-soft);color:var(--fini)">Marché public</span>':'<span class="tag">Projet privé</span>'}${recentTxt(c)?`<span class="tag tag-maj">${recentTxt(c)}</span>`:""}</div>
      <h1>${esc(c.nom)}</h1>
-     <p class="sub">${pin.replace("<svg",'<svg width="16" height="16"')}${esc(c.q)}${c.q?", ":""}${esc(city.n)} · ${esc(city.r)} · Mis à jour ${esc(ago(c.updated))}${c.vues>=VUES_MIN?` · ${fmt(c.vues)} vues`:""}</p>
+     <p class="sub">${pin.replace("<svg",'<svg width="16" height="16"')}${esc(c.q)}${c.q?", ":""}${esc(city.n)} · ${esc(city.r)} · Mis à jour ${esc(ago(c.updated))}${IS_ADMIN?` · <b>${vuesTxt(c)}</b> (visible par l'administrateur seulement)`:""}</p>
      <div id="ficheAut"></div>
      <div class="facts">
       <div class="fact"><span>Montant</span><b>${esc(c.montant)}</b></div>
