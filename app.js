@@ -229,14 +229,25 @@ async function loadAdmin(){
   ADM.sig=s.data||[];ADM.dem=d.data||[];ADM.ins=n.data||[];ADM.mem=m.data||[];ADM.off=o.data||[];
 }
 async function refresh(){await loadAll();if(IS_ADMIN){await loadAdmin();majApercus()}try{await loadNotifs()}catch(e){NOTIFS=[]}updateNav();}
+/* Visiteur sans compte : il voit toutes les rubriques. Accueil, Emploi et Partenaires s'ouvrent librement ;
+   les autres lui demandent de s'inscrire, sans quitter la page qu'il lisait. */
+const RUB_INSCRITS={chantiers:["tous les chantiers","Les fiches complètes, la carte et les intervenants de chaque chantier au Maroc."],villes:["les chantiers par ville","Casablanca, Rabat, Tanger… tous les chantiers, ville par ville."],entreprises:["l'annuaire des entreprises","Les sociétés du BTP, leur métier, leur ville et leurs chantiers."],discussions:["les discussions","Posez vos questions et échangez avec les professionnels du BTP."]};
+const rubFermee=r=>!SESSION&&!!RUB_INSCRITS[r]&&(!ACCESS()||r==="discussions");
+function demandeInscription(r){
+  const [t,d]=RUB_INSCRITS[r];$("#nav").classList.remove("open");
+  openModal(`<h2>Inscrivez-vous pour voir ${t}</h2><p>${d} L'inscription est gratuite.</p>
+   <div class="ins-acts"><a class="btn primary lg" href="#/inscription" onclick="closeModal()">S'inscrire</a><a class="btn lg" href="#/connexion" onclick="closeModal()">J'ai déjà un compte</a></div>
+   <p class="ins-fin"><button type="button" onclick="closeModal()">Continuer sans m'inscrire</button></p>`);
+}
+document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("nav.main a[data-r]");if(a&&READY&&rubFermee(a.dataset.r)){e.preventDefault();demandeInscription(a.dataset.r)}});
 function updateNav(){
   const nM=(ADM.mem||[]).filter(x=>x.statut==="attente").length;
   const n=ADM.sig.filter(s=>s.etat==="nouveau").length+ADM.dem.filter(d=>!d.traite).length+nM+(ADM.off||[]).filter(o=>o.etat==="attente").length;
   $("#navAdmin").hidden=!IS_ADMIN;
   $("#navAdmin").innerHTML="Modération"+(n?` <span class="tag" style="background:var(--accent);color:#fff;padding:1px 7px">${n}</span>`:"");
   const acc=ACCESS();
-  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r==="partenaires")a.hidden=false;else if(a.dataset.r==="emplois")a.hidden=!OFFRES_SQL;else if(a.dataset.r!=="home")a.hidden=!acc||(a.dataset.r==="entreprises"&&!ANNUAIRE_ON)});
-  const nd=$("#navDisc");if(nd)nd.hidden=!(acc&&DISC_MEMBRE());
+  $$("nav.main a:not(#navAdmin):not(#navOut):not(#navDisc):not(#navProfil)").forEach(a=>{if(a.dataset.r==="emplois")a.hidden=!OFFRES_SQL;else if(a.dataset.r==="partenaires"||a.dataset.r==="home")a.hidden=false;else a.hidden=(SESSION&&!acc)||(a.dataset.r==="entreprises"&&!ANNUAIRE_ON)});
+  const nd=$("#navDisc");if(nd)nd.hidden=SESSION?!(acc&&DISC_MEMBRE()):false;
   $$(".acc-only").forEach(x=>x.hidden=!acc);
   $$(".off-only").forEach(x=>x.hidden=!OFFRES_SQL);
   const fo=$("#ftPlans");if(fo)fo.style.display=OFFRES_MEMBRES?"":"none";
@@ -347,7 +358,7 @@ function topSeg(fn){return `<div class="seg"><button type="button" aria-pressed=
 async function loadTopCt(){
   const el=$("#topCt");if(!el)return;
   let L=await fetchTop(TOP_P,7);
-  if(L===null){el.remove();const h=$(".home-split");if(h)h.classList.remove("with-top");return}
+  if(L===null){el.remove();const h=$(".home-split");if(h&&!OFFRES_SQL)h.classList.remove("with-top");return}
   if(!L.length&&TOP_P==="mois"&&TOP_AUTO){TOP_P="tout";L=await fetchTop("tout",7)||[]}
   if(!$("#topCt"))return;
   el.innerHTML=`<div class="ts-h"><h2>🏆 TOP contributeurs</h2><div class="ts-seg"><button type="button" aria-pressed="${TOP_P==="mois"}" onclick="TOP_P='mois';TOP_AUTO=false;loadTopCt()">Ce mois-ci</button><button type="button" aria-pressed="${TOP_P==="tout"}" onclick="TOP_P='tout';TOP_AUTO=false;loadTopCt()">Depuis le début</button></div></div>
@@ -451,7 +462,7 @@ function vHome(){
   return `${draftNote()}
   <section class="hero"><div class="wrap">
     <div>
-      <h1>Tous les chantiers du Maroc, <em>au même endroit.</em></h1>
+      <h1>${titreAccueil()}</h1>
       <p class="lead">Qui construit quoi, où et avec qui. Maître d'ouvrage, architecte, bureau d'études, entreprises : chaque chantier est vérifié et sourcé.</p>
       <form class="citysearch" onsubmit="goSearch(event)">
         <input id="hq" list="dlc" placeholder="Une ville, un quartier, une entreprise…" aria-label="Rechercher">
@@ -472,6 +483,7 @@ function vHome(){
     </div>
   </div></section>
 
+  ${offEncart("mob")}
   ${PUBS_ON?`<section class="blk" style="padding-bottom:0"><div class="wrap">${pubBanner("haut")}</div></section>`:""}
 
   ${uneBloc()}
@@ -480,13 +492,14 @@ function vHome(){
     <div class="mapbox"><div class="map" id="map1"></div>${legend}</div>
   </div></section>
 
-  <section class="blk" style="padding-top:0"><div class="wrap home-split ${SESSION?"with-top":""}"><div>
+  <section class="blk" style="padding-top:0"><div class="wrap home-split ${SESSION||OFFRES_SQL?"with-top":""}"><div>
     <div class="sec-h"><div><h2>Derniers chantiers ajoutés</h2><p>Vérifiés par l'équipe avant publication.</p></div><a class="more" href="#/chantiers">Tous les chantiers →</a></div>
-    ${(()=>{const k=SESSION?3:4;return latest.length?(PUBS_ON?`<div class="grid">${latest.slice(0,k).map(cardHome).join("")}</div>
+    ${(()=>{const k=SESSION||OFFRES_SQL?3:4;return latest.length?(PUBS_ON?`<div class="grid">${latest.slice(0,k).map(cardHome).join("")}</div>
     <div style="margin:22px 0">${adSlot()}</div>
     ${latest.length>k?`<div class="grid">${latest.slice(k,2*k).map(cardHome).join("")}</div>`:""}`:`<div class="grid">${latest.slice(0,2*k).map(cardHome).join("")}</div>`):emptyBox("Les premiers chantiers arrivent très bientôt.")})()}
-  </div>${SESSION?`<aside class="top-side" id="topCt"><div class="loading"><div class="spin"></div></div></aside>`:""}</div></section>
+  </div>${SESSION||OFFRES_SQL?`<div class="home-cote">${SESSION?`<aside class="top-side" id="topCt"><div class="loading"><div class="spin"></div></div></aside>`:""}${offEncart("cote")}</div>`:""}</div></section>
 
+  ${offBloc()}
   ${mpListe().length?`<section class="blk" style="padding-top:0"><div class="wrap">
     <div class="sec-h"><div><h2>Marchés publics attribués</h2><p>Qui a gagné, et pour quel chantier.</p></div><a class="more" href="#/marches-publics">Tous les marchés →</a></div>
     <div class="grid">${mpListe().slice(0,4).map(cardHome).join("")}</div>
@@ -497,7 +510,6 @@ function vHome(){
     <div class="cities">${cities.map(c=>`<a class="city" href="#/ville/${c.k}"><div><b>${esc(VILLES[c.k].n)}</b><small>${esc(VILLES[c.k].r)}</small></div><span class="n">${c.n}</span></a>`).join("")}</div>
   </div></section>
 
-  ${offBloc()}
   <section class="blk" style="padding-top:0"><div class="wrap">${partBande()}${ctaBlock()}</div></section>`;
 }
 
@@ -1278,7 +1290,7 @@ function vPartenaires(){
      <figure><div class="pk-site"><div class="pk-barre"><i></i><i></i><i></i><span>btpdirecte.com</span></div><div class="pk-ban"><span class="lbl">Publicité</span><span>Votre bannière</span></div><div class="pk-lignes"><i></i><i></i><i></i></div></div><figcaption><b>Sur le site</b> Votre bannière, vue par les membres qui suivent les chantiers.</figcaption></figure>
      <figure><div class="pk-fiche"><div class="pk-fiche-h"><span>Logo</span><div><b>Votre entreprise</b><small>Votre métier · Votre ville</small></div></div><p>Votre présentation, vos spécialités et vos références.</p><div class="pk-fiche-b"><span class="tag">Entreprise vérifiée</span><span class="tag">Téléphone</span><span class="tag">E-mail</span><span class="tag">Site web</span></div></div><figcaption><b>Dans l'annuaire${ANNUAIRE_ON?"":" (ouverture prochaine)"}</b> La page de votre entreprise, consultée gratuitement par les membres.</figcaption></figure></div></section>
    <section class="blk" style="padding-top:0"><div class="pk-bas"><div><h2>Comment ça se passe</h2><ol class="steps"><li><span class="n">1</span><div><b>Vous nous contactez</b><span class="muted">Quelques mots sur votre entreprise suffisent.</span></div></li>
-      <li><span class="n">2</span><div><b>Vous recevez notre présentation</b><span class="muted">On vous l'envoie par e-mail, puis on en parle ensemble.</span></div></li>
+      <li><span class="n">2</span><div><b>Vous recevez notre présentation</b><span class="muted">On vous l'envoie par e-mail, et on répond à vos questions par e-mail.</span></div></li>
       <li><span class="n">3</span><div><b>On prépare tout avec vous</b><span class="muted">Vous validez les textes et les visuels avant la mise en ligne.</span></div></li></ol></div>
      <div class="panel pk-ct"><h2>Parlons de votre entreprise</h2><p class="muted">Laissez vos coordonnées, nous vous envoyons notre présentation par e-mail.</p><button class="btn brand2 lg" onclick="openPartenaire()">Nous contacter</button></div></div></section>
   </div>`;
@@ -1534,16 +1546,17 @@ async function loadCoPriv(id){
 function vNotFound(){return `<div class="wrap"><div class="empty" style="margin:40px 0">Page introuvable. <a href="#/" style="color:var(--accent)">Retour à l'accueil</a></div></div>`}
 function vBientot(){
   const li=CFG.LINKEDIN_PAGE||CFG.LINKEDIN_PROFIL;
-  return `<section class="hero"><div class="wrap" style="grid-template-columns:1fr;text-align:center;padding-top:80px;padding-bottom:90px">
-   <div style="max-width:700px;margin:0 auto"><h1>Tous les chantiers du Maroc, <em>au même endroit.</em></h1>
+  return `<section class="hero hero-vis"><div class="wrap" style="grid-template-columns:1fr;text-align:center;padding-top:80px;padding-bottom:90px">
+   <div style="max-width:700px;margin:0 auto"><h1>${titreAccueil()}</h1>
    <p class="lead" style="margin-left:auto;margin-right:auto">Qui construit quoi, où et avec qui. Remplissez le formulaire d'inscription et tous les chantiers se débloquent pour vous.</p>
    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn primary lg" href="#/inscription">🔓 Débloquer tous les chantiers</a><a class="btn lg" style="background:#fff;color:#0e3468;border-color:#fff" href="#/connexion">J'ai déjà un compte</a>${li?`<a class="btn lg" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)" href="${esc(li)}" target="_blank" rel="noopener">Suivre sur LinkedIn</a>`:""}</div>
    <p style="margin:22px 0 0;color:#cfdaee;font-size:14px">Plus qu'une plateforme : une communauté du BTP, de la construction et de l'architecture.</p></div>
   </div></section>
-  <section class="blk" id="verrou" hidden><div class="wrap">
+  ${offEncart("mob")}
+  <section class="blk" id="verrou" hidden><div class="wrap ${OFFRES_SQL?"home-split with-top":""}"><div>
    <div class="sec-h"><div><h2>🔒 <span id="vrN">Les derniers chantiers</span></h2><p>Les fiches complètes, les intervenants et la carte s'ouvrent dès votre inscription.</p></div></div>
    <div class="grid" id="vrGrid"></div>
-   <p style="text-align:center;margin:26px 0 0"><a class="btn primary lg" href="#/inscription" onclick="versForm(event)">Rejoindre la plateforme</a></p></div></section>
+   <p style="text-align:center;margin:26px 0 0"><a class="btn primary lg" href="#/inscription" onclick="versForm(event)">Rejoindre la plateforme</a></p></div>${OFFRES_SQL?`<div class="home-cote seul">${offEncart("cote")}</div>`:""}</div></section>
   ${offBloc()}
   <section class="blk" id="acces"><div class="wrap"><div class="form-wrap">
    <form class="form" id="insForm" onsubmit="doSignup(event)">
@@ -2541,6 +2554,17 @@ function offBloc(){
   return `<section class="off-band" aria-label="Offres d'emploi"><div class="wrap"><div class="off-band-h"><div><span class="off-sur">Espace emploi</span><h2>Ils recrutent en ce moment</h2><p>Travaux, études, commerce, direction : les offres des entreprises et des fournisseurs du secteur.</p></div><a class="btn brand2" href="#/emplois">Toutes les offres (${OFFRES.length})</a></div>
    <div class="off-grille">${OFFRES.slice(0,3).map(offBoite).join("")}</div>
    <p class="off-rec">Vous recrutez ? <a href="#/recruter">Publiez votre offre d'emploi</a> ${offPrix()}</p></div></section>`;
+}
+/* Encart emploi de l'accueil : deux chemins, trouver un emploi ou recruter.
+   « cote » : colonne de droite, sous le TOP contributeurs. « mob » : sous le grand bandeau, sur téléphone.
+   Absent quand la rubrique emploi n'est pas installée, comme le menu « Emploi ». */
+const titreAccueil=()=>OFFRES_SQL?`Les chantiers et les emplois du BTP au Maroc, <em>au même endroit.</em>`:`Tous les chantiers du Maroc, <em>au même endroit.</em>`;
+function offEncart(ou){
+  if(!OFFRES_SQL)return "";
+  const n=OFFRES.length,f='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  return `<nav class="off-enc ${ou}" aria-label="Emploi"><h2>L'emploi dans le BTP</h2>
+   <a class="off-enc-l" href="#/emplois"><span><b>Je cherche un emploi</b><small>${n?`${n} offre${n>1?"s":""} en ligne`:"Voir la rubrique emploi"}</small></span>${f}</a>
+   <a class="off-enc-l r" href="#/recruter"><span><b>Je recrute</b><small>Publier une offre</small>${OFF_REG.mention?`<small>${esc(OFF_REG.mention)}</small>`:""}</span>${f}</a></nav>`;
 }
 let OFF_F={v:"",c:"",q:""};
 function vEmplois(){
